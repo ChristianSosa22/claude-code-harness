@@ -7,12 +7,12 @@ set -euo pipefail
 
 # On battery, macOS sleeps after one idle minute, and a sleep stops the scan. caffeinate -i holds off idle sleep
 # until this script ends.
-if [ "$(uname -s)" = "Darwin" ] && [ -z "${SONAR_SCAN_AWAKE:-}" ] && [ -x /usr/bin/caffeinate ]; then
-  SONAR_SCAN_AWAKE=1 exec /usr/bin/caffeinate -i "$0" "$@"
-fi
-
 # shellcheck source=lib.sh
 source "$(cd "$(dirname "$0")" && pwd)/lib.sh"
+
+if [ "$SONAR_OS" = macos ] && [ -z "${SONAR_SCAN_AWAKE:-}" ] && [ -x /usr/bin/caffeinate ]; then
+  SONAR_SCAN_AWAKE=1 exec /usr/bin/caffeinate -i "$0" "$@"
+fi
 require_tools jq docker
 
 [ "$#" -ge 2 ] && [ "$#" -le 3 ] || fail "Usage: scan.sh <project-key> <repo-root> [version]"
@@ -58,7 +58,12 @@ if [ -n "$(docker ps -q --filter "label=$label")$(docker ps -q --filter "ancesto
 fi
 
 network_args=()
-if [ "$(uname -s)" = "Darwin" ]; then
+user_args=(-u "$(id -u):$(id -g)")
+if [ "$SONAR_OS" = windows ]; then
+  # Docker Desktop: no host network, and the Git Bash uid means nothing in the Linux VM.
+  host_url="http://host.docker.internal:$port"
+  user_args=()
+elif [ "$SONAR_OS" = macos ]; then
   # Docker Desktop has no host network; the host is reachable by name.
   host_url="http://host.docker.internal:$port"
 else
@@ -92,11 +97,16 @@ optional_arg coverage_report sonar.javascript.lcov.reportPaths
 # In a git worktree, `.git` is a file that points into the main repository. The JGit of the scanner takes the work
 # tree from the `gitdir` file, which holds the host path. So the worktree mounts read-only at its own host path, and
 # the git common dir mounts read-only at its own path. A normal checkout keeps the `/usr/src` layout.
-repo_mount="$repo_root:/usr/src"
+repo_mount="$(host_path "$repo_root"):/usr/src"
 git_args=()
 scm_args=()
 base_dir_args=()
-if [ -f "$repo_root/.git" ]; then
+if [ -f "$repo_root/.git" ] && [ "$SONAR_OS" = windows ]; then
+  # The worktree's git files record Windows paths (C:/...), which the Linux scanner cannot follow. Without blame the
+  # server dates every line to this analysis; sonar-group still gates only the lines of the staged diff.
+  echo "Windows worktree: SCM blame is off for this analysis" >&2
+  scm_args=(-Dsonar.scm.disabled=true)
+elif [ -f "$repo_root/.git" ]; then
   repo_root="$(cd "$repo_root" && pwd -P)"
   git_dir="$(git -C "$repo_root" rev-parse --absolute-git-dir 2> /dev/null)" ||
     fail "Cannot resolve the git directory of the worktree $repo_root; run git worktree repair"
@@ -117,10 +127,10 @@ fi
 # The memory has a cap and no swap: a type-aware scan without a cap grows past 4 GB and can push the host into swap.
 # The Node heap cap keeps the JS/TS analyzer inside the container limit. The scanner home is the mounted cache,
 # because the home of the image is open only to uid 1000.
-docker run --rm --label "$label" ${network_args[@]+"${network_args[@]}"} -u "$(id -u):$(id -g)" \
+MSYS_NO_PATHCONV=1 docker run --rm --label "$label" ${network_args[@]+"${network_args[@]}"} ${user_args[@]+"${user_args[@]}"} \
   --memory "$scanner_memory" --memory-swap "$scanner_memory" \
   -e SONAR_TOKEN -e "SONAR_HOST_URL=$host_url" -e SONAR_USER_HOME=/tmp/.sonar \
-  -v "$repo_mount" -v "$work_dir:/tmp/.scannermeta" -v "$cache_dir:/tmp/.sonar" \
+  -v "$repo_mount" -v "$(host_path "$work_dir"):/tmp/.scannermeta" -v "$(host_path "$cache_dir"):/tmp/.sonar" \
   ${git_args[@]+"${git_args[@]}"} \
   "$scanner_image" \
   "-Dsonar.projectKey=$project" "-Dsonar.projectName=$project" \
@@ -128,7 +138,7 @@ docker run --rm --label "$label" ${network_args[@]+"${network_args[@]}"} -u "$(i
   ${optional_args[@]+"${optional_args[@]}"} \
   "-Dsonar.javascript.node.maxspace=$node_maxspace_mb" \
   ${base_dir_args[@]+"${base_dir_args[@]}"} \
-  -Dsonar.scm.disabled=false ${scm_args[@]+"${scm_args[@]}"} \
+  ${scm_args[@]+"${scm_args[@]}"} \
   -Dsonar.working.directory=/tmp/scanner-work -Dsonar.scanner.metadataFilePath=/tmp/.scannermeta/report-task.txt
 
 report_task="$work_dir/report-task.txt"

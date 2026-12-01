@@ -7,6 +7,34 @@ SONAR_CONFIG="${SONAR_CONFIG:-$SONAR_DIR/config.json}"
 SONAR_DEFAULT_TOKEN_FILE="$HOME/.config/sonar-group/token"
 SONAR_DEFAULT_ADMIN_TOKEN_FILE="$HOME/.config/sonar-group/admin-token"
 
+# SONAR_PLATFORM: auto (default), linux, macos, or windows. auto reads uname. Set it when the detection is wrong,
+# for example a bash that reports another kernel name.
+detect_platform() {
+  case "$(uname -s)" in
+    Darwin) echo macos ;;
+    MINGW* | MSYS* | CYGWIN*) echo windows ;;
+    *) echo linux ;;
+  esac
+}
+case "${SONAR_PLATFORM:-auto}" in
+  auto) SONAR_OS="$(detect_platform)" ;;
+  linux | macos | windows) SONAR_OS="$SONAR_PLATFORM" ;;
+  *)
+    echo "ERROR: SONAR_PLATFORM must be auto, linux, macos, or windows (got '$SONAR_PLATFORM')" >&2
+    exit 1
+    ;;
+esac
+
+if [ "$SONAR_OS" = windows ]; then
+  # jq for Windows ends each line with CRLF; a trailing CR breaks every comparison and name read from it.
+  jq() { command jq "$@" | tr -d '\r'; }
+fi
+
+# host_path <path>: the path as the Docker daemon sees it. Under Git Bash, Docker Desktop needs a Windows path.
+host_path() {
+  if [ "$SONAR_OS" = windows ]; then cygpath -w "$1"; else printf '%s\n' "$1"; fi
+}
+
 fail() {
   echo "ERROR: $*" >&2
   exit 1
