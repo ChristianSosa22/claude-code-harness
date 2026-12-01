@@ -82,6 +82,7 @@ The guard writes its log to `~/.claude/hooks/guard-bash.log.jsonl`, outside this
 ## Requirements
 
 - Claude Code.
+- Linux, macOS, or Windows with Git Bash (see "Install on Windows").
 - `python3` for the guard hook.
 - Node.js 22 or later for `sonar-group` and the harness metrics.
 - Docker, `jq`, and `curl` for the `sonar/` kit.
@@ -107,6 +108,62 @@ The guard writes its log to `~/.claude/hooks/guard-bash.log.jsonl`, outside this
 
 **CAUTION:** The guard and the rules are opinions, not a security boundary. Read `guard_bash.py` and
 the rules before you install them, and change them to fit your projects.
+
+## Install on Windows
+
+The harness runs on Windows 10 and 11 through **Git Bash** (from Git for Windows) and **Docker Desktop**. Run every
+command of this README in Git Bash, not in PowerShell or `cmd`.
+
+1. Install Git for Windows, Python 3, Node.js 22 or later, and Docker Desktop. For the `sonar/` kit, put `jq` on
+   `PATH`: download `jq-windows-amd64.exe` from the jq releases, check its SHA-256 against `sha256sum.txt`, and save
+   it as `~/.local/bin/jq.exe`.
+2. Run `./install.sh`. It detects Windows by itself (`HARNESS_PLATFORM`, below, overrides the detection).
+   - With the right to make symbolic links (Developer Mode on, or an admin shell), it links the files as on Linux.
+   - Without that right, it **copies** the files and says so. Run `./install.sh` again after each edit of the clone.
+     It never makes the junctions that Git Bash makes by default: Claude Code, Node.js, and Python cannot read them.
+   - For each tool, it writes a small bash wrapper in `~/.local/bin` that runs the clone's file with `node`, because
+     Windows Node.js does not read a shebang.
+3. Register the guard in `~/.claude/settings.json` with the Windows path of Python and the path of the clone's file,
+   for both shells that Claude Code has on Windows:
+
+   ```json
+   { "matcher": "Bash|PowerShell", "hooks": [{ "type": "command", "command": "\"C:/Python312/python.exe\" -I \"C:/Users/<you>/claude-code-harness/user/hooks/guard_bash.py\"", "timeout": 10 }] }
+   ```
+
+   Point it at the clone, not at `~/.claude/hooks`: a link that Git Bash made is not always readable by Windows
+   Python, and a hook that cannot start blocks every command.
+4. Run the guard tests with `python -m unittest user/hooks/test_guard_bash.py`.
+
+| Variable | Default | Values |
+|---|---|---|
+| `HARNESS_PLATFORM` | `auto` | `auto` (from `uname`), `unix`, or `windows`: how `install.sh` places the files |
+| `SONAR_PLATFORM` | `auto` | `auto` (from `uname`, or from Node.js in `sonar-group`), `linux`, `macos`, or `windows`: how the `sonar/` kit and `sonar-group` reach Docker and run `scan.sh` |
+
+Set a value only when the detection is wrong, for example a bash that reports another kernel name.
+
+## Set up with an agent
+
+When a person asks Claude Code (or another agent) to set up this harness on their machine, the agent follows these
+steps in order. It reads every script before it runs it, and it stops to ask before it changes a file that it cannot
+back up.
+
+1. Find the platform: `uname -s` in the shell that will run the scripts. `Darwin` is macOS, `MINGW*`, `MSYS*`, or
+   `CYGWIN*` is Windows (Git Bash), anything else is Linux. On Windows, use Git Bash for every step and follow
+   "Install on Windows" above.
+2. Check the requirements. Report each missing one; install only what the person agrees to, and check the checksum of
+   every binary that it downloads.
+3. Clone the repository to a durable folder outside every project and every temporary folder.
+4. Run `./install.sh` and read its output. A `NOTE` about copies means: run it again after each edit of the clone.
+   Then check that a native program can read the installed files, for example
+   `node -e "require('fs').readFileSync(require('os').homedir() + '/.claude/CLAUDE.md')"`.
+5. Back up `~/.claude/settings.json`, then add the guard entry: the entry in "Contents" on Linux and macOS, the
+   entry in "Install on Windows" on Windows. Test it with one denied and one allowed command, for example by piping
+   `{"tool_input":{"command":"git push origin main"}}` into the hook command: it must print a `deny` decision.
+6. Run the guard tests and `node --test tools/*.test.mjs`.
+7. For the SonarQube gate, follow `sonar/README.md` ("First time"). Never print a token or a password. Write each one
+   to its file under `~/.config/sonar-group/` with mode `600`, and tell the person the file paths.
+8. Tell the person what changed on the machine: the files that the install placed (links or copies), the edit of
+   `settings.json` and its backup, the containers and volumes, and the token files.
 
 ## SonarQube gate (optional)
 
@@ -139,6 +196,7 @@ The project key must exist on the server, with the quality profile and the excep
 | `SONAR_HUB` | yes | none: the hub folder, the one that has `scan.sh`, for example `<clone>/sonar` |
 | `SONAR_TOKEN_FILE` | no | `~/.config/sonar-group/token`: a file with a SonarQube analysis token |
 | `SONAR_HOST_URL` | no | `http://127.0.0.1:9000` |
+| `SONAR_PLATFORM` | no | `auto`: `linux`, `macos`, or `windows` override the detection (see "Install on Windows") |
 
 Set them in the shell profile, or in `.env.local` at the root of the repository. A value from the
 environment wins over `.env.local`.

@@ -4,7 +4,9 @@ This folder runs SonarQube Community in Docker on your machine (`127.0.0.1:9000`
 container. The code never leaves the machine, and the product repository gets no new dependency. The rules live in
 one file: the config. `sonar-group` uses this folder as its hub (`SONAR_HUB`).
 
-The scripts work on Linux and on macOS (Docker Desktop), with bash 3.2 or later.
+The scripts work on Linux, on macOS (Docker Desktop), and on Windows (Git Bash with Docker Desktop), with bash 3.2
+or later. They detect the platform from `uname`; set `SONAR_PLATFORM` to `linux`, `macos`, or `windows` to override
+the detection.
 
 | File | What it does |
 |---|---|
@@ -18,7 +20,8 @@ The scripts work on Linux and on macOS (Docker Desktop), with bash 3.2 or later.
 ## Requirements
 
 - Docker, running.
-- `jq` and `curl`. On macOS: `brew install jq`.
+- `jq` and `curl`. On macOS: `brew install jq`. On Windows: `jq-windows-amd64.exe` from the jq releases, saved as
+  `~/.local/bin/jq.exe` (see "Install on Windows" in the main README).
 - On an arm64 host (a Mac with Apple Silicon), network access to Docker Hub and `binaries.sonarsource.com` for the
   first scan. `scan.sh` builds the native scanner image then.
 
@@ -155,3 +158,11 @@ ssh -N -L 9000:127.0.0.1:9000 <user>@<host>
 - One analysis at a time: `scan.sh` refuses to start when another `sonar-scanner` container runs.
 - On macOS, the scanner reaches the server through `host.docker.internal`, because Docker Desktop has no host network.
 - On macOS, `scan.sh` runs under `caffeinate -i`, so an idle sleep does not stop the scan. A closed lid still stops it.
+- On Windows, the scanner reaches the server through `host.docker.internal`, and the scripts pass Windows paths
+  (`cygpath -w`) to Docker. The scanner runs as the image's own user, because a Git Bash uid means nothing in the
+  Docker Desktop VM.
+- On Windows, a git worktree records `C:/...` paths in its git files, which the Linux scanner cannot follow. So
+  `scan.sh` turns off SCM for a worktree there: the server dates every line to the analysis, and its own gate sees
+  all code as new. `sonar-group` is not affected, because it computes the new lines from the staged diff. A normal
+  checkout (not a worktree) keeps `git blame`.
+- On Windows, `jq` writes CRLF line ends. `lib.sh` strips the CR, so the scripts work with the stock `jq.exe`.

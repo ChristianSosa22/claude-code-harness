@@ -1,6 +1,16 @@
 import assert from 'node:assert/strict';
+import { join } from 'node:path';
 import { describe, it } from 'node:test';
-import { classifyIssues, keepAwake, parseAddedLines, parseArgs, renderReport, sonarSettings } from './sonar-group.mjs';
+import {
+  classifyIssues,
+  keepAwake,
+  parseAddedLines,
+  parseArgs,
+  renderReport,
+  resolvePlatform,
+  scanCommand,
+  sonarSettings,
+} from './sonar-group.mjs';
 
 const KEY = 'demo-project';
 
@@ -119,7 +129,8 @@ describe('sonarSettings', () => {
     assert.deepEqual(sonarSettings({ SONAR_HUB: '/opt/sonar-hub' }, '/home/invented'), {
       hub: '/opt/sonar-hub',
       hostUrl: 'http://127.0.0.1:9000',
-      tokenFile: '/home/invented/.config/sonar-group/token',
+      // join, so the expected path uses the separator of the host that runs the test.
+      tokenFile: join('/home/invented', '.config', 'sonar-group', 'token'),
     });
   });
 
@@ -141,7 +152,7 @@ describe('keepAwake', () => {
 
   it('holds off idle sleep on macOS until the process ends', () => {
     const calls = [];
-    assert.notEqual(keepAwake('darwin', 4321, fakeStart(calls)), null);
+    assert.notEqual(keepAwake('macos', 4321, fakeStart(calls)), null);
     assert.deepEqual(calls, [{ command: '/usr/bin/caffeinate', args: ['-i', '-w', '4321'], options: { stdio: 'ignore' } }]);
   });
 
@@ -149,5 +160,32 @@ describe('keepAwake', () => {
     const calls = [];
     assert.equal(keepAwake('linux', 4321, fakeStart(calls)), null);
     assert.deepEqual(calls, []);
+  });
+});
+
+describe('resolvePlatform', () => {
+  it('detects the platform from Node when SONAR_PLATFORM is unset or auto', () => {
+    assert.equal(resolvePlatform(undefined, 'darwin'), 'macos');
+    assert.equal(resolvePlatform('auto', 'win32'), 'windows');
+    assert.equal(resolvePlatform('', 'linux'), 'linux');
+    assert.equal(resolvePlatform(undefined, 'freebsd'), 'linux');
+  });
+
+  it('uses the value that the person sets, over the detection', () => {
+    assert.equal(resolvePlatform('windows', 'linux'), 'windows');
+    assert.equal(resolvePlatform('linux', 'win32'), 'linux');
+  });
+
+  it('rejects an unknown value', () => {
+    assert.throws(() => resolvePlatform('win32', 'win32'), /SONAR_PLATFORM must be auto, linux, macos, or windows/);
+  });
+});
+
+describe('scanCommand', () => {
+  it('runs scan.sh directly on Linux and macOS, and through bash on Windows', () => {
+    const args = ['example-app', '/repo', 'audit-g2'];
+    assert.deepEqual(scanCommand('linux', '/hub/scan.sh', args), ['/hub/scan.sh', args]);
+    assert.deepEqual(scanCommand('macos', '/hub/scan.sh', args), ['/hub/scan.sh', args]);
+    assert.deepEqual(scanCommand('windows', '/hub/scan.sh', args), ['bash', ['/hub/scan.sh', ...args]]);
   });
 });

@@ -124,8 +124,24 @@ export function sonarSettings(env, home) {
 
 // On battery, macOS sleeps after one minute without user input and the scan stops for the whole sleep: a bench run
 // lost 403 s that way (power log, 2026-11-17). caffeinate -w holds off idle sleep until this process ends.
+const PLATFORMS = new Set(['linux', 'macos', 'windows']);
+const NODE_PLATFORMS = { darwin: 'macos', win32: 'windows' };
+
+// SONAR_PLATFORM wins over the detection: the same variable that sonar/lib.sh reads.
+export function resolvePlatform(setting, nodePlatform) {
+  const value = setting || 'auto';
+  if (value === 'auto') return NODE_PLATFORMS[nodePlatform] ?? 'linux';
+  if (!PLATFORMS.has(value)) throw new Error(`SONAR_PLATFORM must be auto, linux, macos, or windows (got '${value}').`);
+  return value;
+}
+
+// Windows cannot run a shell script by itself; the bash of Git for Windows runs it there.
+export function scanCommand(platform, scanScript, args) {
+  return platform === 'windows' ? ['bash', [scanScript, ...args]] : [scanScript, args];
+}
+
 export function keepAwake(platform, pid, start = spawn) {
-  if (platform !== 'darwin') return null;
+  if (platform !== 'macos') return null;
   const child = start(CAFFEINATE, ['-i', '-w', String(pid)], { stdio: 'ignore' });
   child.on('error', () => {});
   child.unref();
@@ -173,7 +189,8 @@ async function fetchMeasures(client, projectKey, files) {
 
 async function main() {
   const { projectKey, version } = parseArgs(process.argv.slice(2));
-  keepAwake(process.platform, process.pid);
+  const platform = resolvePlatform(process.env.SONAR_PLATFORM, process.platform);
+  keepAwake(platform, process.pid);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel').trim();
   // Values already in the environment win over .env.local.
   const localEnv = join(repo, '.env.local');
@@ -194,7 +211,8 @@ async function main() {
 
   // The scan and the read run in one command: scan.sh refuses a second scanner and a scan takes minutes,
   // so no other worktree's analysis can land between this analysis and the read below.
-  const scan = spawnSync(scanScript, [projectKey, repo, version], { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
+  const [command, args] = scanCommand(platform, scanScript, [projectKey, repo, version]);
+  const scan = spawnSync(command, args, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
   const scanSummary = (scan.stdout ?? '').split('\n').filter((l) => /^(Analysis processed|ERROR)/.test(l));
   process.stdout.write(scanSummary.join('\n') + '\n');
   if (scan.status !== 0) {

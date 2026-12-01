@@ -1,0 +1,5 @@
+# Shell, Python and Node scripts run under bash, python3 and node on every platform; a CRLF checkout breaks them.
+*.sh text eol=lf
+*.py text eol=lf
+*.mjs text eol=lf
+*.ts text eol=lf
