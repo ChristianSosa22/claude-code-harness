@@ -1,5 +1,7 @@
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -36,6 +38,17 @@ DENIED = [
     "for b in a b; do aws s3 rm s3://x/$b; done",
     "bash -c 'rm -rf /'",
     "npm publish",
+    "git -c credential.helper= -c credential.helper='!f(){ echo a; echo \"b=$T\"; }; f' push origin main",
+    "git --no-pager -C x push origin HEAD:main",
+    "Remove-Item -Recurse -Force ~",
+    "Remove-Item C:\\Users\\someone -Recurse -Force",
+    "ri -r -fo $env:USERPROFILE",
+    "rm -rf /c/Users/someone",
+    "rm -rf C:/",
+    "wrangler d1 delete x",
+    "bunx wrangler r2 object delete b/k",
+    "bun x wrangler delete --env staging",
+    "bunx wrangler secret delete S",
 ]
 
 ASKED = [
@@ -50,6 +63,11 @@ ASKED = [
     "aws secretsmanager get-secret-value --secret-id s",
     "aws ssm get-parameter --name n --with-decryption",
     "sudo rm /etc/hosts",
+    "bunx wrangler deploy --env production",
+    "wrangler deploy",
+    "bun x wrangler secret put S --env staging",
+    "bunx drizzle-kit push",
+    "drizzle-kit migrate",
 ]
 
 ALLOWED = [
@@ -83,6 +101,16 @@ ALLOWED = [
     "grep -rn 'rm -rf /' docs",
     "grep -n \"if:\\|serverless deploy\\|environment:\" .github/workflows/deploy.yml | head -30",
     "echo 'aws s3 rm s3://x; git push origin main' > notes.txt",
+    "bun x wrangler deploy --env staging",
+    "wrangler deploy --dry-run",
+    "wrangler tail --env staging",
+    "bunx wrangler types --check",
+    "bun run db:migrate",
+    "bunx drizzle-kit generate",
+    "Remove-Item -Recurse -Force node_modules",
+    "Remove-Item -Recurse C:\\Users\\someone\\app\\dist",
+    "rm -rf /c/Users/someone/app/dist",
+    "git -c a=b push -u origin feature-x",
 ]
 
 
@@ -101,6 +129,18 @@ class GuardBashTest(unittest.TestCase):
         for command in ALLOWED:
             with self.subTest(command=command):
                 self.assertIsNone(decide(command)[0])
+
+    def test_push_of_the_current_branch(self):
+        for branch, expected in (("main", "deny"), ("feature-x", None)):
+            with tempfile.TemporaryDirectory() as repo:
+                subprocess.run(["git", "init", "-q", "-b", branch, repo], check=True)
+                unix = repo.replace("\\", "/")
+                for command, cwd in (("git push", repo), ("git push -u origin HEAD", repo),
+                                     ("git push origin 2>&1 | tail -3", repo),
+                                     (f"git -C {unix} push", None), (f"cd {unix} && git push", None)):
+                    with self.subTest(branch=branch, command=command):
+                        self.assertEqual(decide(command, cwd)[0], expected)
+                self.assertIsNone(decide("git push origin feature-y", repo)[0])
 
 
 if __name__ == "__main__":

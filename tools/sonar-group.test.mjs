@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, it } from 'node:test';
 import {
   classifyIssues,
+  gitCommand,
   keepAwake,
   parseAddedLines,
   parseArgs,
@@ -187,5 +188,13 @@ describe('scanCommand', () => {
     assert.deepEqual(scanCommand('linux', '/hub/scan.sh', args), ['/hub/scan.sh', args]);
     assert.deepEqual(scanCommand('macos', '/hub/scan.sh', args), ['/hub/scan.sh', args]);
     assert.deepEqual(scanCommand('windows', '/hub/scan.sh', args), ['bash', ['/hub/scan.sh', ...args]]);
+  });
+});
+
+describe('gitCommand', () => {
+  it('uses the fixed path on Linux and macOS, and git.exe from PATH on Windows', () => {
+    assert.equal(gitCommand('linux'), '/usr/bin/git');
+    assert.equal(gitCommand('darwin'), '/usr/bin/git');
+    assert.equal(gitCommand('win32'), 'git.exe');
   });
 });

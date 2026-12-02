@@ -10,7 +10,7 @@ const PAGE_SIZE = 500;
 const FILES_PER_REQUEST = 40;
 const PREVIOUS_SHOWN = 20;
 // A fixed path keeps a writable PATH entry from replacing git.
-const GIT = '/usr/bin/git';
+const UNIX_GIT = '/usr/bin/git';
 const CAFFEINATE = '/usr/bin/caffeinate';
 const USAGE = 'Usage: sonar-group <project-key> --version <change>-g<N>   (example: sonar-group example-app --version audit-g2)';
 
@@ -148,8 +148,13 @@ export function keepAwake(platform, pid, start = spawn) {
   return child;
 }
 
+// Windows has no fixed path for git: Git for Windows can be installed per user.
+export function gitCommand(nodePlatform) {
+  return nodePlatform === 'win32' ? 'git.exe' : UNIX_GIT;
+}
+
 function git(repo, ...args) {
-  return execFileSync(GIT, ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+  return execFileSync(gitCommand(process.platform), ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 }
 
 function sonarGet(client, path, params) {

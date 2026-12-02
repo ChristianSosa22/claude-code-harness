@@ -4,10 +4,18 @@
 import json
 import os
 import re
+import subprocess
 import sys
 from datetime import datetime, timezone
 
 LOG_PATH = os.path.expanduser("~/.claude/hooks/guard-bash.log.jsonl")
+
+WRANGLER = r"((npx|bunx|bun\s+x|pnpm\s+exec|yarn)\s+)?wrangler(@\S+)?\s+"
+DRIZZLE = r"((npx|bunx|bun\s+x|pnpm\s+exec|yarn)\s+)?drizzle-kit\s+"
+PROTECTED_PATH = (
+    r"(/|~|\$HOME|\$env:USERPROFILE|\.\.?|\*|\.git|/Users/[^/\s\"']+"
+    r"|(/[a-z]|[a-z]:)[\\/]?|(/[a-z]|[a-z]:)[\\/]Users([\\/][^\\/\s\"']+)?)"
+)
 
 # A rule matches the start of one command segment, after the prefixes in strip_prefixes().
 DENY = [
@@ -35,6 +43,13 @@ DENY = [
      r"gh\s+api\b.*(-X|--method)\s*DELETE\b"),
     ("disk-level write",
      r"(dd\s+if=|mkfs\b|diskutil\s+(erase|partition))"),
+    ("recursive PowerShell delete of a root, home or repository-wide path",
+     r"(?i:(Remove-Item|ri|rm|rmdir|rd|del|erase)(?=.*\s-r(ecurse|ecurs|ecur|ecu|ec|e)?(\s|$))"
+     r"\s(.*\s)?[\"']?" + PROTECTED_PATH + r"[\\/]?\*?[\"']?(\s|$))"),
+    ("rm -rf on a drive root or Windows home",
+     r"(?i:rm\s+(-\w+\s+)*-\w*r\w*\s+(-\w+\s+)*[\"']?" + PROTECTED_PATH + r"[\\/]?[\"']?(\s|$))"),
+    ("wrangler delete",
+     WRANGLER + r"(\S+\s+)*?(delete|bulk-delete|purge)(\s|$)"),
     ("package publish",
      r"(npm|pnpm|yarn)\s+publish\b"),
 ]
@@ -58,6 +73,13 @@ ASK = [
      r"aws\s+secretsmanager\s+get-secret-value\b|aws\s+ssm\s+get-parameters?\b.*--with-decryption"),
     ("DynamoDB bulk write",
      r"aws\s+dynamodb\s+batch-write-item\b"),
+    ("wrangler deploy outside staging",
+     WRANGLER + r"(deploy|publish|rollback|(versions|triggers)\s+deploy|pages\s+deploy)\b"
+     r"(?!.*(--env|-e)[\s=]staging(\s|$))(?!.*\s--dry-run\b)"),
+    ("wrangler secret change",
+     WRANGLER + r"(versions\s+)?(pages\s+)?secret\s+(put|bulk)\b"),
+    ("drizzle-kit push or migrate",
+     DRIZZLE + r"(push|migrate)\b"),
     ("sudo",
      r"sudo\s"),
 ]
@@ -115,15 +137,56 @@ def segments(command):
                 yield part
 
 
-def decide(command):
-    for seg in segments(command):
+GIT_OPTION = re.compile(r"^git\s+(?:-[cC]\s+(?:\"[^\"]*\"|'[^']*'|[^\s\"'])+|--[\w-]+(?:=\S+)?)\s+")
+
+
+def normalize_git(seg):
+    while GIT_OPTION.match(seg):
+        seg = GIT_OPTION.sub("git ", seg, count=1)
+    return seg
+
+
+def current_branch(cwd):
+    try:
+        return subprocess.run(["git", "-C", cwd or ".", "symbolic-ref", "--short", "HEAD"],
+                              capture_output=True, text=True, timeout=5).stdout.strip()
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
+def pushes_current_branch(seg):
+    match = re.match(r"git\s+push\b(.*)", seg)
+    if not match:
+        return False
+    if re.search(r"\s(--delete|-d|--tags)(\s|$)", match.group(1)):
+        return False
+    words = [w for w in match.group(1).split() if not w.startswith("-") and not re.match(r"\d?>", w)]
+    return len(words) < 2 or words[-1] == "HEAD"
+
+
+def push_directory(command, seg, cwd):
+    match = re.match(r"git\s+(?:.*?\s)?-C\s+[\"']?([^\s\"']+)", seg)
+    if not match:
+        match = re.search(r"(?:^|[;&\n]\s*)cd\s+[\"']?([^\s;&\"']+)", command)
+    if not match:
+        return cwd
+    path = re.sub(r"^/([a-zA-Z])/", r"\1:/", os.path.expanduser(match.group(1)))
+    return os.path.join(cwd or ".", path)
+
+
+def decide(command, cwd=None):
+    for raw in segments(command):
+        seg = normalize_git(raw)
+        if pushes_current_branch(seg) and current_branch(push_directory(command, raw, cwd)) in ("main", "master"):
+            return "deny", "git push while on main or master", raw
         for name, pattern in DENY:
             if re.match(pattern, seg):
-                return "deny", name, seg
-    for seg in segments(command):
+                return "deny", name, raw
+    for raw in segments(command):
+        seg = normalize_git(raw)
         for name, pattern in ASK:
             if re.match(pattern, seg):
-                return "ask", name, seg
+                return "ask", name, raw
     return None, None, None
 
 
@@ -141,7 +204,7 @@ def main():
         command = payload.get("tool_input", {}).get("command", "")
     except (ValueError, AttributeError):
         return 0
-    decision, rule, seg = decide(command)
+    decision, rule, seg = decide(command, payload.get("cwd"))
     if decision is None:
         return 0
     log({
