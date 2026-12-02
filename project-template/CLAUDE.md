@@ -32,6 +32,18 @@
 - Verify with `<type check command>` and `<test command>`. The close of a change runs
   `<coverage command>`.
 
+## SonarQube gate
+
+Delete this section if the project does not use the local SonarQube kit of the harness.
+
+- Before the review of each group, run `git add -A` and then
+  `sonar-group <project-key> --version <change>-g<N>`, in the background with a limit of 30 minutes.
+- `gate=FAIL` (exit 1): correct each `new` issue and run it again. Do not change rules or exclusions and do not add
+  `NOSONAR` without my approval.
+- Exit 2: the gate did not run. It is not a pass. If another worktree scans, wait and run it again. If the server is
+  down, run `"$SONAR_HUB/up.sh"`. If it still does not run, stop and ask.
+- Put the `new=`, `previous=`, and `gate=` lines in the PR. The gate runs only on the local machine, never in CI.
+
 ## Rules for the reviewer
 
 The reviewer receives this section, literal, in `PROJECT RULES:`.

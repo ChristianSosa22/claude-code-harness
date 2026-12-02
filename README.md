@@ -65,6 +65,7 @@ server for the optional gate.
 | `tools/sonar-group.mjs` | Optional SonarQube gate of a `tasks.md` group: blocks only the issues on the lines that the staged diff adds | `~/.local/bin/sonar-group` |
 | `sonar/` | Optional local SonarQube kit: the server, the scan script that `sonar-group` calls, and an example config | `SONAR_HUB` |
 | `project-template/` | `CLAUDE.md`, `openspec/config.yaml`, and the harness metrics for a new repository | copied by `new-project.sh` |
+| `docs/scenarios.md` | Known problems of an install, with the check and the solution of each one | none |
 | `experiments/harness-v2.md` | One session per `tasks.md` group. Under test, not in the template. | none |
 
 All files are in English. The harness metrics also read the Spanish words of an earlier version of
@@ -162,7 +163,8 @@ back up.
 6. Run the guard tests and `node --test tools/*.test.mjs`.
 7. For the SonarQube gate, follow `sonar/README.md` ("First time"). Never print a token or a password. Write each one
    to its file under `~/.config/sonar-group/` with mode `600`, and tell the person the file paths.
-8. Tell the person what changed on the machine: the files that the install placed (links or copies), the edit of
+8. If a step fails, look for the symptom in `docs/scenarios.md` before you try a solution of your own.
+9. Tell the person what changed on the machine: the files that the install placed (links or copies), the edit of
    `settings.json` and its backup, the containers and volumes, and the token files.
 
 ## SonarQube gate (optional)
