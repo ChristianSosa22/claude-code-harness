@@ -1,4 +1,5 @@
 import {
+  addUsage,
   countLabels,
   firstVerdict,
   median,
@@ -10,6 +11,7 @@ import {
   type Deploy,
   type Metrics,
   type SpecCommit,
+  type TokensByAgent,
 } from '../../scripts/harness-metrics';
 
 const commit = (subject: string, over: Partial<SpecCommit> = {}): SpecCommit => ({
@@ -121,6 +123,16 @@ describe('helpers', () => {
   });
 });
 
+describe('addUsage', () => {
+  it('adds the input with the cache and the output per agent', () => {
+    const totals: TokensByAgent = {};
+    addUsage(totals, 'main', { input_tokens: 10, cache_read_input_tokens: 100, cache_creation_input_tokens: 5, output_tokens: 7 });
+    addUsage(totals, 'main', { input_tokens: 1, output_tokens: 3 });
+    addUsage(totals, 'reviewer', {});
+    expect(totals).toEqual({ main: { input: 116, output: 10, calls: 2 }, reviewer: { input: 0, output: 0, calls: 1 } });
+  });
+});
+
 describe('renderReport', () => {
   const metrics: Metrics = {
     since: '2026-10-13',
@@ -133,6 +145,7 @@ describe('renderReport', () => {
     reviewer: { reviews: 20, fail: 5, tooBig: 0, failTypes: { 'functional-bug': 3, 'style-rule': 1 } },
     prompts: { total: 100, interrupts: 1, types: { 'new-task': 60, correction: 4 } },
     context: { calls: 10, mean: 120_000, p50: 100_000, p90: 200_000, compactions: 1, sessions: 2 },
+    tokens: { main: { input: 3_000_000, output: 200_000, calls: 10 }, reviewer: { input: 700_000, output: 100_000, calls: 5 } },
   };
 
   it('shows each metric with its value, its target, and its status', () => {
@@ -144,6 +157,8 @@ describe('renderReport', () => {
     expect(report).toContain('| 4b. FAIL with a substantive finding | 75 % (4 classified) | ≥ 70 % | ✅ |');
     expect(report).toContain('| 5. Corrections per prompt | 6 % (4 of 64; 1 interrupts) | < 5 % | ⚠️ |');
     expect(report).toContain('| 6. Context per call (main session) | mean 120k, p50 100k, p90 200k tokens | < 150k | ✅ |');
+    expect(report).toContain('| 7. Tokens per session (main + subagents) | 2.0M (output 0.1M; subagents 20 % of all tokens) | trend | ➖ |');
+    expect(report).toContain('| reviewer | 5 | 0.7M | 0.1M | 20 % |');
     expect(report).toContain('Causes after the start: ux 2.');
   });
 

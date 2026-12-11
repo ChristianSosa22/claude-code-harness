@@ -27,6 +27,30 @@ export const TARGETS = {
   contextPerCallMean: 150_000,
 } as const;
 
+export interface Usage {
+  input_tokens?: number;
+  cache_read_input_tokens?: number;
+  cache_creation_input_tokens?: number;
+  output_tokens?: number;
+}
+
+export interface TokenTotals {
+  input: number;
+  output: number;
+  calls: number;
+}
+
+export type TokensByAgent = Record<string, TokenTotals>;
+
+export const MAIN_AGENT = 'main';
+
+export function addUsage(totals: TokensByAgent, agent: string, usage: Usage): void {
+  const t = (totals[agent] ??= { input: 0, output: 0, calls: 0 });
+  t.input += (usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0);
+  t.output += usage.output_tokens ?? 0;
+  t.calls += 1;
+}
+
 // A deploy that ships one of these within 72 hours of the previous one counts as rework (DORA rework rate proxy).
 const FIX_SUBJECT = /\b(fix|hotfix|revert|corrige|arregla|repara)/i;
 const REWORK_WINDOW_HOURS = 72;
@@ -139,6 +163,7 @@ export interface Metrics {
   reviewer: { reviews: number; fail: number; tooBig: number; failTypes: Partial<Record<ReviewFindingType, number>> | null };
   prompts: { total: number; interrupts: number; types: Partial<Record<PromptType, number>> | null };
   context: { calls: number; mean: number | null; p50: number | null; p90: number | null; compactions: number; sessions: number };
+  tokens: TokensByAgent;
 }
 
 const pct = (n: number | null): string => (n === null ? '—' : `${(n * 100).toFixed(0)} %`);
@@ -156,6 +181,12 @@ export function renderReport(m: Metrics): string {
   const substantive = m.reviewer.failTypes && typed > 0 ? 1 - (m.reviewer.failTypes['style-rule'] ?? 0) / typed : null;
   const classified = m.prompts.types ? Object.values(m.prompts.types).reduce((a, b) => a + b, 0) : 0;
   const corrections = m.prompts.types && classified > 0 ? (m.prompts.types.correction ?? 0) / classified : null;
+  const agents = Object.entries(m.tokens).sort(([, a], [, b]) => b.input + b.output - (a.input + a.output));
+  const total = agents.reduce((sum, [, t]) => sum + t.input + t.output, 0);
+  const outputTotal = agents.reduce((sum, [, t]) => sum + t.output, 0);
+  const sub = agents.filter(([a]) => a !== MAIN_AGENT).reduce((sum, [, t]) => sum + t.input + t.output, 0);
+  const perSession = m.context.sessions ? total / m.context.sessions : null;
+  const mtok = (n: number): string => `${(n / 1_000_000).toFixed(1)}M`;
   const causes = countLabels(finished.flatMap((c) => Object.entries(c.causes).flatMap(([k, n]) => Array<PostBuildCause>(n).fill(k as PostBuildCause))));
 
   const rows: string[][] = [
@@ -166,6 +197,7 @@ export function renderReport(m: Metrics): string {
     ['4b. FAIL with a substantive finding', substantive === null ? 'not classified' : `${pct(substantive)} (${typed} classified)`, `≥ ${pct(TARGETS.reviewerSubstantiveMin)}`, status(substantive === null ? null : substantive >= TARGETS.reviewerSubstantiveMin)],
     ['5. Corrections per prompt', corrections === null ? 'not classified' : `${pct(corrections)} (${m.prompts.types?.correction ?? 0} of ${classified}; ${m.prompts.interrupts} interrupts)`, `< ${pct(TARGETS.correctionShare)}`, status(corrections === null ? null : corrections < TARGETS.correctionShare)],
     ['6. Context per call (main session)', m.context.mean === null ? '—' : `mean ${Math.round(m.context.mean / 1000)}k, p50 ${Math.round((m.context.p50 ?? 0) / 1000)}k, p90 ${Math.round((m.context.p90 ?? 0) / 1000)}k tokens`, `< ${TARGETS.contextPerCallMean / 1000}k`, status(m.context.mean === null ? null : m.context.mean < TARGETS.contextPerCallMean)],
+    ['7. Tokens per session (main + subagents)', perSession === null ? '—' : `${mtok(perSession)} (output ${mtok(m.context.sessions ? outputTotal / m.context.sessions : 0)}; subagents ${pct(total ? sub / total : null)} of all tokens)`, 'trend', status(null)],
   ];
 
   const lines = [
@@ -188,6 +220,12 @@ export function renderReport(m: Metrics): string {
     `- Types of reviewer FAIL: ${m.reviewer.failTypes ? Object.entries(m.reviewer.failTypes).map(([k, n]) => `${k} ${n}`).join(', ') : 'not classified'}.`,
     `- Types of prompt: ${m.prompts.types ? Object.entries(m.prompts.types).map(([k, n]) => `${k} ${n}`).join(', ') : 'not classified'} (total ${m.prompts.total}).`,
     `- Sessions: ${m.context.sessions}; compactions: ${m.context.compactions}; calls of the main session: ${m.context.calls}.`,
+    '',
+    '## Tokens per agent',
+    '',
+    '| Agent | Calls | Input tokens (cache included) | Output tokens | Share of all tokens |',
+    '|---|---|---|---|---|',
+    ...agents.map(([a, t]) => `| ${a} | ${t.calls} | ${mtok(t.input)} | ${mtok(t.output)} | ${pct(total ? (t.input + t.output) / total : null)} |`),
     '',
     'Definitions, targets, and sources: `docs/harness-metrics.md`.',
     '',
@@ -252,12 +290,13 @@ interface TranscriptData {
   compactions: number;
   sessions: number;
   reviewerReports: string[];
+  tokens: TokensByAgent;
 }
 
 const SKIPPED_PROMPT = ['<command-', '<local-command', '<task-notification>', '[Request interrupted', 'Caveat:', '<bash-', '<system-reminder>'];
 
 function readTranscripts(root: string, match: string, since: string): TranscriptData {
-  const data: TranscriptData = { prompts: [], interrupts: 0, contextPerCall: [], compactions: 0, sessions: 0, reviewerReports: [] };
+  const data: TranscriptData = { prompts: [], interrupts: 0, contextPerCall: [], compactions: 0, sessions: 0, reviewerReports: [], tokens: {} };
   const seen = new Set<string>();
   for (const dir of readdirSync(root).filter((d) => d.includes(match))) {
     for (const file of readdirSync(join(root, dir)).filter((f) => f.endsWith('.jsonl'))) {
@@ -282,14 +321,37 @@ function readTranscripts(root: string, match: string, since: string): Transcript
           if (!id || !usage || seen.has(id)) continue;
           seen.add(id);
           data.contextPerCall.push((usage.input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0) + (usage.cache_creation_input_tokens ?? 0));
+          addUsage(data.tokens, MAIN_AGENT, usage);
         }
       }
       if (inWindow) data.sessions++;
       const subagents = join(root, dir, file.replace(/\.jsonl$/, ''), 'subagents');
-      if (existsSync(subagents)) data.reviewerReports.push(...reviewerReports(subagents, since));
+      if (existsSync(subagents)) {
+        data.reviewerReports.push(...reviewerReports(subagents, since));
+        subagentTokens(subagents, since, data.tokens, seen);
+      }
     }
   }
   return data;
+}
+
+function subagentTokens(folder: string, since: string, totals: TokensByAgent, seen: Set<string>): void {
+  for (const meta of readdirSync(folder).filter((f) => f.endsWith('.meta.json'))) {
+    const agent = String(JSON.parse(readFileSync(join(folder, meta), 'utf8'))['agentType'] ?? 'unknown');
+    const file = join(folder, meta.replace('.meta.json', '.jsonl'));
+    if (!existsSync(file)) continue;
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (!line.includes('"usage"')) continue;
+      let entry: Record<string, any>;
+      try { entry = JSON.parse(line); } catch { continue; }
+      const id: string | undefined = entry['message']?.id;
+      const usage = entry['message']?.usage;
+      if (entry['type'] !== 'assistant' || !id || !usage || seen.has(id)) continue;
+      if (typeof entry['timestamp'] !== 'string' || entry['timestamp'].slice(0, 10) < since) continue;
+      seen.add(id);
+      addUsage(totals, agent, usage);
+    }
+  }
 }
 
 const REVIEWER_AGENTS = new Set(['reviewer', 'revisor', 'revisor-qa']);
@@ -353,7 +415,14 @@ function main(): void {
   }
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel').trim();
   const mainWorktree = git(repo, 'worktree', 'list', '--porcelain').split('\n')[0]!.replace('worktree ', '');
-  git(repo, 'fetch', '-q', 'origin');
+  // A remote that asks for credentials would wait forever for a prompt nobody answers; the last fetched origin/main
+  // is still a valid source, so a failed fetch only warns.
+  const fetched = spawnSync('git', ['-C', repo, 'fetch', '-q', 'origin'], {
+    encoding: 'utf8',
+    timeout: 60_000,
+    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GCM_INTERACTIVE: 'never' },
+  });
+  if (fetched.status !== 0) process.stderr.write(`harness-metrics: git fetch failed; using the last fetched origin/main\n`);
 
   const changes = archivedChanges(repo, since).map((a) => specMetrics(a.slice(11), specCommits(repo, a)));
   const deploys = prodDeploys(repo, since);
@@ -376,6 +445,7 @@ function main(): void {
     rework,
     reviewer: { reviews: verdicts.filter(Boolean).length, fail: failReports.length, tooBig: verdicts.filter((v) => v === 'TOO_BIG').length, failTypes },
     prompts: { total: t.prompts.length, interrupts: t.interrupts, types: promptTypes },
+    tokens: t.tokens,
     context: { calls: t.contextPerCall.length, mean: t.contextPerCall.length ? t.contextPerCall.reduce((a, b) => a + b, 0) / t.contextPerCall.length : null, p50: percentile(t.contextPerCall, 0.5), p90: percentile(t.contextPerCall, 0.9), compactions: t.compactions, sessions: t.sessions },
   });
   const outDir = join(homedir(), '.claude', 'harness-metrics');
