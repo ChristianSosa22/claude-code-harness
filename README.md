@@ -36,7 +36,7 @@ flowchart LR
   home --> main
   proj --> main
   main -- "each Bash command" --> guard
-  main -- "each tasks.md group" --> reviewer
+  main -- "each finished PR" --> reviewer
   main -- "high-complexity task" --> wiseman
   bin -- "sonar-group" --> hub
 
@@ -48,17 +48,17 @@ flowchart LR
 
 Each new session reads the harness through the links in `~/.claude`, so an edit in this repository
 reaches every project. The main session sends each command to the guard, each group of `tasks.md` to
-the reviewer, and each high-complexity task to the wiseman. The `sonar/` kit runs a local SonarQube
+the reviewer, and a task where a mistake is expensive to the wiseman. The `sonar/` kit runs a local SonarQube
 server for the optional gate.
 
 ## Contents
 
 | Path | What it is | Where Claude Code reads it |
 |---|---|---|
-| `user/CLAUDE.md` | Global rules: comments, second opinion, session links | `~/.claude/CLAUDE.md` |
+| `user/CLAUDE.md` | Global rules: comments, second opinion, session links. Each rule says when it applies and why | `~/.claude/CLAUDE.md` |
 | `user/rules/lessons.md` | Lessons that apply to every project | `~/.claude/rules/` (Claude Code loads this folder by itself) |
-| `user/agents/wiseman.md` | Independent second opinion for high-complexity tasks | `~/.claude/agents/` |
-| `user/agents/reviewer.md` | Reviewer of each `tasks.md` group against the spec | `~/.claude/agents/` |
+| `user/agents/wiseman.md` | Independent second opinion when a mistake is expensive or confidence is low | `~/.claude/agents/` |
+| `user/agents/reviewer.md` | Reviewer of each finished PR against the spec | `~/.claude/agents/` |
 | `user/hooks/guard_bash.py` | `PreToolUse` guard: denies irreversible commands, asks on rare ones | `~/.claude/hooks/` |
 | `user/hooks/test_guard_bash.py` | Tests of the guard | none |
 | `user/output-styles/asd-ste100.md` | Simplified Technical English output style | `~/.claude/output-styles/` |
@@ -67,6 +67,7 @@ server for the optional gate.
 | `project-template/` | `CLAUDE.md`, `openspec/config.yaml`, and the harness metrics for a new repository | copied by `new-project.sh` |
 | `docs/scenarios.md` | Known problems of an install, with the check and the solution of each one | none |
 | `experiments/harness-v2.md` | One session per `tasks.md` group. Under test, not in the template. | none |
+| `experiments/harness-v3.md` | Harness v3: fewer fixed rules and one review per finished PR, with the baseline metrics from before | none |
 
 All files are in English. The harness metrics also read the Spanish words of an earlier version of
 the template, so the history of projects that started with it still counts.
@@ -227,6 +228,10 @@ Run the tests with `node --test tools/*.test.mjs`.
 - A lesson that applies to every project goes to `user/rules/lessons.md`. A fact about one project
   stays in that project's memory or `CLAUDE.md`.
 - A change to the guard gets a case in `test_guard_bash.py`.
+- Give the goal, the reason, and the finish line rather than the steps. A rule that you keep says
+  when it applies and why. Avoid emphasis words such as IMPORTANT or MUST: to make Claude work
+  harder, set `effort` instead. Before and after a change to the rules, run `npm run harness:metrics`
+  in a project and compare quality and tokens. `experiments/harness-v3.md` has the background.
 
 **CAUTION:** Do not commit customer data, real ids, tokens, local paths, or facts that belong to one
 employer's project. Keep those in the project repository.
