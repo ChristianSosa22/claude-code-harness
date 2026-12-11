@@ -130,10 +130,14 @@ export function reworkRate(deploys: Deploy[], subjectsBetween: (from: string, to
   };
 }
 
+// Projects can keep their own reviewer agent; its wording ("Verdict: pass with minors", "changes needed") maps to the
+// harness verdicts so metric 4a still counts it.
 export function firstVerdict(report: string): 'PASS' | 'FAIL' | 'TOO_BIG' | null {
-  const match = /(?:VERDICT|VEREDICTO)\W*(PASS|FAIL|DIFF TOO LARGE|DIFF DEMASIADO GRANDE)/.exec(report);
+  const match = /(?:VERDICT|VEREDICTO)\W*(PASS|FAIL|CHANGES NEEDED|DIFF TOO LARGE|DIFF DEMASIADO GRANDE)/i.exec(report);
   if (!match) return null;
-  return match[1] === 'PASS' || match[1] === 'FAIL' ? match[1] : 'TOO_BIG';
+  const verdict = match[1]!.toUpperCase();
+  if (verdict === 'PASS') return 'PASS';
+  return verdict === 'FAIL' || verdict === 'CHANGES NEEDED' ? 'FAIL' : 'TOO_BIG';
 }
 
 export function percentile(values: number[], p: number): number | null {
@@ -356,18 +360,31 @@ function subagentTokens(folder: string, since: string, totals: TokensByAgent, se
 
 const REVIEWER_AGENTS = new Set(['reviewer', 'revisor', 'revisor-qa']);
 
+type ContentBlock = { type?: string; name?: string; text?: string; input?: { message?: unknown } };
+
+// A reviewer hands back either through the SubagentHandback tool or, as a plain subagent, in a final text message.
+export function reviewerReport(content: ContentBlock[]): string | null {
+  const handback = content.find((c) => c?.type === 'tool_use' && c.name === 'SubagentHandback');
+  if (handback) return String(handback.input?.message ?? '');
+  const text = content.filter((c) => c?.type === 'text').map((c) => c.text ?? '').join('\n');
+  return firstVerdict(text) ? text : null;
+}
+
 function reviewerReports(folder: string, since: string): string[] {
   const reports: string[] = [];
   for (const meta of readdirSync(folder).filter((f) => f.endsWith('.meta.json'))) {
     if (!REVIEWER_AGENTS.has(JSON.parse(readFileSync(join(folder, meta), 'utf8'))['agentType'])) continue;
-    for (const line of readFileSync(join(folder, meta.replace('.meta.json', '.jsonl')), 'utf8').split('\n')) {
-      if (!line.includes('SubagentHandback')) continue;
-      const entry = JSON.parse(line);
-      const content = entry.message?.content;
-      if (entry.type !== 'assistant' || !Array.isArray(content)) continue;
-      if (typeof entry.timestamp !== 'string' || entry.timestamp.slice(0, 10) < since) break;
-      const handback = content.find((c: any) => c?.type === 'tool_use' && c.name === 'SubagentHandback');
-      if (handback) { reports.push(String(handback.input?.message ?? '')); break; }
+    const file = join(folder, meta.replace('.meta.json', '.jsonl'));
+    if (!existsSync(file)) continue;
+    for (const line of readFileSync(file, 'utf8').split('\n')) {
+      if (!/SubagentHandback|verdict/i.test(line)) continue;
+      let entry: Record<string, any>;
+      try { entry = JSON.parse(line); } catch { continue; }
+      const content = entry['message']?.content;
+      if (entry['type'] !== 'assistant' || !Array.isArray(content)) continue;
+      if (typeof entry['timestamp'] !== 'string' || entry['timestamp'].slice(0, 10) < since) break;
+      const report = reviewerReport(content);
+      if (report !== null) { reports.push(report); break; }
     }
   }
   return reports;

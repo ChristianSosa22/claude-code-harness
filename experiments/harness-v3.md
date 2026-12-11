@@ -24,31 +24,33 @@ the copy installed on the machine, which differed from the repository (`fable`).
 
 ### Baseline (before v3)
 
-Window: 2026-11-11 to 2026-12-10 or 2026-12-11, `npm run harness:metrics -- --since=2026-11-11`.
+Window: 2026-11-11 to 2026-12-11, `npm run harness:metrics -- --since=2026-11-11`.
 The projects are anonymous. Only counts are recorded here.
 
 | Metric | Project A | Project B |
 |---|---|---|
-| 1. Spec first-pass yield | 60 % (3 of 5 changes) | 80 % (33 of 41 changes) |
+| 1. Spec first-pass yield | 50 % (3 of 6 changes) | 80 % (33 of 41 changes) |
 | 2. Review rounds in planning | no record | no record |
 | 3. Rework in prod | no deploy data | no deploy data |
-| 4a. Reviewer FAIL on the first verdict | no data (see the limits) | no data |
-| 5. Corrections per prompt | 7 % (9 of 128) | 0 % (0 of 9) |
-| 6. Context per call, main session | mean 243k, p50 217k, p90 458k | mean 146k, p50 149k, p90 195k |
-| 7. Tokens per session | 31.2M (output 0.2M) | 9.0M (output 0.1M) |
+| 4a. Reviewer FAIL on the first verdict | 41 % (20 of 49) | no reviewer runs |
+| 4b. FAIL with a substantive finding | 100 % (13 functional bugs, 5 spec gaps, 1 missing test, 1 security) | no reviewer runs |
+| 5. Corrections per prompt | 7 % (9 of 131) | 0 % (0 of 9) |
+| 6. Context per call, main session | mean 243k, p50 219k, p90 457k | mean 146k, p50 149k, p90 195k |
+| 7. Tokens per session | 31.8M (output 0.2M) | 9.0M (output 0.1M) |
 | Sessions; compactions | 19; 9 | 1; 1 |
 | Subagent share of all tokens | 7 % | 0 % |
 
-Tokens per agent in Project A: main 93 %, `reviewer` 4 % (492 calls), `spec-reviewer` 2 % (121
+Tokens per agent in Project A: main 93 %, `reviewer` 4 % (504 calls), `spec-reviewer` 2 % (140
 calls), `wiseman` under 1 % (41 calls).
 
 ### Limits of this baseline
 
 - Project A has its own `.claude/agents/reviewer.md` and a review flow in its own `CLAUDE.md`. A
   project agent wins over the user agent of the same name, so the v3 reviewer and the v3 template
-  do not reach it. In Project A, v3 changes only `user/CLAUDE.md`, `lessons.md`, and `wiseman`.
-- Metric 4a reads the `VERDICT:` line. The project reviewer of Project A writes another format, so
-  4a and 4b show no data.
+  do not reach it. A separate PR in Project A applies v3 to its own review flow: one review per
+  task group, no review in the middle of a task, and one `spec-reviewer` audit at the close.
+- In Project A the per-group review finds real defects (4b is 100 %), so v3 keeps it. Watch 4a and
+  4b after v3: if fewer reviews let more bugs through, rework and corrections rise.
 - Project B has the transcripts of one session in this window on this machine. Its metrics 5, 6,
   and 7 are not a usable baseline; its metric 1 is.
 - No project follows the `spec(<change>): round N` commit rule, so metric 2 has no record.

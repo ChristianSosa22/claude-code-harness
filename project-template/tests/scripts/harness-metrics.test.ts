@@ -6,6 +6,7 @@ import {
   parseArgs,
   percentile,
   renderReport,
+  reviewerReport,
   reworkRate,
   specMetrics,
   type Deploy,
@@ -102,6 +103,18 @@ describe('helpers', () => {
     expect(firstVerdict('**VERDICT:** PASS')).toBe('PASS');
     expect(firstVerdict('VERDICT: DIFF TOO LARGE')).toBe('TOO_BIG');
     expect(firstVerdict('no verdict')).toBeNull();
+  });
+
+  it('reads the verdict wording of a project reviewer', () => {
+    expect(firstVerdict('Verdict: changes needed (aspects: security)')).toBe('FAIL');
+    expect(firstVerdict('Verdict: pass with minors (aspects: i18n)')).toBe('PASS');
+    expect(firstVerdict('Verdict: pass')).toBe('PASS');
+  });
+
+  it('takes the report from a handback or from a final text with a verdict', () => {
+    expect(reviewerReport([{ type: 'tool_use', name: 'SubagentHandback', input: { message: 'VERDICT: PASS' } }])).toBe('VERDICT: PASS');
+    expect(reviewerReport([{ type: 'text', text: 'Verdict: changes needed' }])).toBe('Verdict: changes needed');
+    expect(reviewerReport([{ type: 'text', text: 'Let me read the diff.' }, { type: 'tool_use', name: 'Bash' }])).toBeNull();
   });
 
   it('reads the Spanish verdict of the earlier reviewer', () => {
