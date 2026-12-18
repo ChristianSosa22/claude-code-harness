@@ -1,8 +1,9 @@
 # Claude Code harness
 
-This repository holds a harness for Claude Code: the global rules, the agents, the guard hook, the
-output style, and the template that each new project gets. Clone it to any folder. Claude Code reads
-it through symlinks in `~/.claude`, so an edit here takes effect in the next session of every project.
+This repository holds a harness for Claude Code: the global rules, the agents, the skills, the guard
+hook, the output style, and the template that each new project gets. Clone it to any folder. Claude
+Code reads it through symlinks in `~/.claude`, so an edit here takes effect in the next session of
+every project.
 
 ## System design
 
@@ -10,7 +11,7 @@ it through symlinks in `~/.claude`, so an edit here takes effect in the next ses
 %%{init: {"theme": "base", "themeVariables": {"primaryColor": "#F0EEE6", "primaryBorderColor": "#D97757", "primaryTextColor": "#141413", "lineColor": "#B1ADA1", "clusterBkg": "#FAF9F5", "clusterBorder": "#D97757", "titleColor": "#141413", "edgeLabelBackground": "#F0EEE6"}}}%%
 flowchart LR
   subgraph repo["Harness repository"]
-    user["user/<br/>rules, agents, guard hook, output style"]
+    user["user/<br/>rules, agents, skills, guard hook, output style"]
     tools["tools/<br/>sonar-group"]
     tpl["project-template/<br/>CLAUDE.md, OpenSpec config, metrics"]
   end
@@ -59,6 +60,7 @@ server for the optional gate.
 | `user/rules/lessons.md` | Lessons that apply to every project | `~/.claude/rules/` (Claude Code loads this folder by itself) |
 | `user/agents/wiseman.md` | Independent second opinion when a mistake is expensive or confidence is low | `~/.claude/agents/` |
 | `user/agents/reviewer.md` | Reviewer of each finished PR against the spec | `~/.claude/agents/` |
+| `user/skills/ux-decisions/` | Makes the UX and UI decisions of a change during the plan: hierarchy, primary action, states, color, responsive, motion | `~/.claude/skills/` |
 | `user/hooks/guard_bash.py` | `PreToolUse` guard: denies irreversible commands, asks on rare ones | `~/.claude/hooks/` |
 | `user/hooks/test_guard_bash.py` | Tests of the guard | none |
 | `user/output-styles/asd-ste100.md` | Simplified Technical English output style | `~/.claude/output-styles/` |
