@@ -31,6 +31,10 @@ rules:
   design:
     - Record each decision with the rejected alternative and the reason
     - >-
+      A change with screens uses the `ux-decisions` skill before the layout is fixed, and has its
+      "UX decisions" section: the first item on the screen, the one primary action, the states, and
+      what was left out
+    - >-
       A change with screens says how it meets each rule of the project UX guide that applies, and
       names the pattern that it uses (for example, APG Disclosure for a panel that a button opens)
     - >-
