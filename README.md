@@ -56,7 +56,7 @@ server for the optional gate.
 
 | Path | What it is | Where Claude Code reads it |
 |---|---|---|
-| `user/CLAUDE.md` | Global rules: comments, second opinion, session links. Each rule says when it applies and why | `~/.claude/CLAUDE.md` |
+| `user/CLAUDE.md` | Global rules: comments, second opinion, how much to check, findings of other agents, updates, session links. Each rule says when it applies and why | `~/.claude/CLAUDE.md` |
 | `user/rules/lessons.md` | Lessons that apply to every project | `~/.claude/rules/` (Claude Code loads this folder by itself) |
 | `user/agents/wiseman.md` | Independent second opinion when a mistake is expensive or confidence is low | `~/.claude/agents/` |
 | `user/agents/reviewer.md` | Reviewer of each finished PR against the spec | `~/.claude/agents/` |
@@ -82,6 +82,22 @@ other tools:
 ```
 
 The guard writes its log to `~/.claude/hooks/guard-bash.log.jsonl`, outside this repository.
+
+## Settings per model
+
+The rules, the agents, and the template are the same for every model. What fits only one model goes to
+`modelSettings` in `~/.claude/settings.json`. Claude Code applies the entry of the model that runs, so a change
+of model needs no change in the harness:
+
+```json
+"modelSettings": {
+  "claude-opus-5-6": { "effortLevel": "medium" }
+}
+```
+
+A model without an entry uses the general `effortLevel`. Effort levels do not mean the same in two models, so start
+a new model at `medium` and compare the metrics before you raise it. The `reviewer` and `wiseman` agents set their
+own `effort` in their frontmatter. `install.sh` does not edit `settings.json`, so add the entry by hand.
 
 ## Requirements
 

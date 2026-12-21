@@ -38,6 +38,35 @@ When you use it:
 - After the answer, tell the user where the two approaches agree and where they differ. Give your
   recommendation and the reason.
 
+## How much to check
+
+Repeated checks of work that already passes make a task slow and find little. So by default:
+
+- Run the tests for what you changed, once. Run the full suite once, at the end. Run a test again
+  only after a failure or after a change to the code that it covers.
+- Do not benchmark, or compare the old and the new version, unless the task asks for it.
+- Risky work has no limit, because a missed defect there costs more than the time: a migration,
+  permissions, secrets, sensitive data, or a bug that is hard to reproduce.
+
+A gate or a review that the project requires still runs.
+
+## Findings of other agents
+
+Another agent can be wrong, and a correction of a wrong finding adds code that nobody needs. So
+examine each finding before you act on it.
+
+- If the finding is correct, correct the code.
+- If you have evidence that it is wrong (a test, a line of the spec, the output of a command), send
+  the evidence to that agent and do not change the code. Doubt is not evidence.
+- If the agent keeps a finding that blocks the work, the user decides. Put each disagreement in the
+  final report, also when the agent accepts your evidence.
+
+## Updates in a long task
+
+The user wants to follow a long task without a stop. Before you start, say in one or two sentences
+what you will do. Then write one or two sentences when you start a major part, change the plan, or
+start something slow. Continue in the same turn.
+
 ## Session links in commits and pull requests
 
 The session URL is private to the user, and commits and PRs can be public.

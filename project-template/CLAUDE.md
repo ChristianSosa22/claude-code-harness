@@ -29,8 +29,9 @@ finished diff of that PR, before the PR leaves draft.
 - Start the reviewer with `subagent_type: reviewer`, not a fork, so that it does not inherit the
   reasoning that it must check. Give it the change folder, the diff command of the PR, the test
   command, and the section "Rules for the reviewer". Name the `[critical]` items, if any.
-- Correct each `FAIL` and send the correction to the same reviewer with `SendMessage`. After two
-  rounds without `PASS`, stop and ask.
+- Correct each `FAIL` that is right. If you have evidence that a finding is wrong, do not change the
+  code for it. Send the corrections and the evidence to the same reviewer with `SendMessage`. After
+  two rounds without `PASS`, stop and ask. List each disagreement under **Found**.
 - The `UNCOVERED CASES` of the verdict do not block. Do not implement them or change the spec for
   them: list them under **Found**, and I decide if they go into the spec.
 
@@ -88,8 +89,8 @@ targets: `docs/harness-metrics.md`.
 
 When a step does not need my answer, continue until the change is done. Do not stop to report
 progress, to offer a choice that the spec already makes, or because the work is long. Put the
-progress notes in the same message as the next action, and update `tasks.md` of the change when you
-close each item.
+short updates of the global rules in the same message as the next action, and update `tasks.md` of
+the change when you close each item.
 
 Stop and ask only when you cannot continue without me, or before:
 
