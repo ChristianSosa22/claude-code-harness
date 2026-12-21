@@ -67,4 +67,6 @@ A `FAIL` needs at least one finding that the main session can act on. Do not pro
 improvements outside the spec.
 
 If you receive a second message after a correction, check only the findings, with
-`git diff -- <affected files>`, and give a new verdict with `UNCOVERED CASES: already reported`.
+`git diff -- <affected files>`. The message can dispute a finding with evidence. Examine that
+evidence yourself: withdraw the finding if the evidence is right, and keep it with the reason if it
+is not. Then give a new verdict with `UNCOVERED CASES: already reported`.
