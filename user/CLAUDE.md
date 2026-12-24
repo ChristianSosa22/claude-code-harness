@@ -67,6 +67,19 @@ The user wants to follow a long task without a stop. Before you start, say in on
 what you will do. Then write one or two sentences when you start a major part, change the plan, or
 start something slow. Continue in the same turn.
 
+## Explainer at the end of a change
+
+The user follows the work through a short video and an interactive page, and not through the diff. So
+when the implementation of a change ends, use the `explain-change` skill before you offer the
+archive, without waiting for a request. The change is ready for it when its last group passes its
+checks.
+
+- It covers what the change does, what it cost, what was left out, and the open decisions.
+- For a small fix, a dependency update, or a change that a user or the owner does not notice, a few
+  lines in the reply are enough.
+- If a later check changes a fact on the page, such as a test in a real environment, update the same
+  artifact.
+
 ## Session links in commits and pull requests
 
 The session URL is private to the user, and commits and PRs can be public.

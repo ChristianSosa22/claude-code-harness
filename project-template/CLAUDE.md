@@ -71,7 +71,8 @@ With `/opsx:apply <change>`, in addition to what the command asks:
   commit message says what the code does.
 - The change is done when each `#### Scenario` of its specs has a passing test with its name, the
   coverage command passes, and each PR has a reviewer `PASS`. Then write the report below, with
-  coverage, commits, and the verdicts, and offer `/opsx:archive <change>`.
+  coverage, commits, and the verdicts, make the explainer (`explain-change` skill), and offer
+  `/opsx:archive <change>`.
 
 ## Spec commits for the harness metrics
 
