@@ -56,11 +56,12 @@ server for the optional gate.
 
 | Path | What it is | Where Claude Code reads it |
 |---|---|---|
-| `user/CLAUDE.md` | Global rules: comments, second opinion, how much to check, findings of other agents, updates, session links. Each rule says when it applies and why | `~/.claude/CLAUDE.md` |
+| `user/CLAUDE.md` | Global rules: comments, second opinion, how much to check, findings of other agents, updates, explainer, session links. Each rule says when it applies and why | `~/.claude/CLAUDE.md` |
 | `user/rules/lessons.md` | Lessons that apply to every project | `~/.claude/rules/` (Claude Code loads this folder by itself) |
 | `user/agents/wiseman.md` | Independent second opinion when a mistake is expensive or confidence is low | `~/.claude/agents/` |
 | `user/agents/reviewer.md` | Reviewer of each finished PR against the spec | `~/.claude/agents/` |
 | `user/skills/ux-decisions/` | Makes the UX and UI decisions of a change during the plan: hierarchy, primary action, states, color, responsive, motion | `~/.claude/skills/` |
+| `user/skills/explain-change/` | Explains finished work: a private interactive page with a short narrated video, the tradeoffs, what was left out, and the open decisions | `~/.claude/skills/` |
 | `user/hooks/guard_bash.py` | `PreToolUse` guard: denies irreversible commands, asks on rare ones | `~/.claude/hooks/` |
 | `user/hooks/test_guard_bash.py` | Tests of the guard | none |
 | `user/output-styles/asd-ste100.md` | Simplified Technical English output style | `~/.claude/output-styles/` |
@@ -107,6 +108,8 @@ own `effort` in their frontmatter. `install.sh` does not edit `settings.json`, s
 - Node.js 22 or later for `sonar-group` and the harness metrics.
 - Docker, `jq`, and `curl` for the `sonar/` kit.
 - [OpenSpec](https://github.com/Fission-AI/OpenSpec) for the project template.
+- For the video of the `explain-change` skill: Python 3 with `venv`, and about 400 MB in `~/.cache/explain-change`
+  (`EXPLAIN_CHANGE_CACHE` changes it) for the encoder and the offline voice. The first use downloads them.
 
 ## Install on a machine
 
@@ -179,7 +182,7 @@ back up.
 5. Back up `~/.claude/settings.json`, then add the guard entry: the entry in "Contents" on Linux and macOS, the
    entry in "Install on Windows" on Windows. Test it with one denied and one allowed command, for example by piping
    `{"tool_input":{"command":"git push origin main"}}` into the hook command: it must print a `deny` decision.
-6. Run the guard tests and `node --test tools/*.test.mjs`.
+6. Run the guard tests and `node --test tools/*.test.mjs user/skills/explain-change/scripts/*.test.mjs`.
 7. For the SonarQube gate, follow `sonar/README.md` ("First time"). Never print a token or a password. Write each one
    to its file under `~/.config/sonar-group/` with mode `600`, and tell the person the file paths.
 8. If a step fails, look for the symptom in `docs/scenarios.md` before you try a solution of your own.

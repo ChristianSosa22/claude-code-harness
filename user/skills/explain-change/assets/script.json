@@ -1,0 +1,9 @@
+{
+  "voice": "en_US-ryan-high",
+  "lines": [
+    { "id": "a1", "text": "The library lends tools now, not only books.", "gap": 0.7 },
+    { "id": "b1", "text": "Say Lucía has the drill, and it's due on Monday.", "say": "Say Loosee-ah has the drill, and it's due on Monday." },
+    { "id": "b2", "text": "If she forgets it, the next person waits all week.", "gap": 0.6 },
+    { "id": "b3", "text": "One day late, one free day less.", "gap": 1.2 }
+  ]
+}

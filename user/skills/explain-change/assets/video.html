@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Explainer</title>
+<style>
+/* Replace the colors and the fonts with those of the project. A font file in this folder needs an @font-face. */
+:root {
+  --bg: #f5f6f8; --card: #ffffff; --ink: #151a24; --muted: #596273; --line: #d5dae3;
+  --main: #ffc53d; --main-ink: #7a5200; --main-soft: #fff1cc; --bad: #b42318;
+  --display: "Segoe UI", system-ui, sans-serif; --body: "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+body { width: 1280px; height: 720px; overflow: hidden; position: relative; background: var(--bg); color: var(--ink); font: 500 24px/1.35 var(--body); }
+.scene { position: absolute; inset: 0 0 92px 0; }
+.scene > * { position: absolute; }
+#caption { position: absolute; left: 0; right: 0; bottom: 0; height: 92px; display: flex; align-items: center; justify-content: center; padding: 0 90px; text-align: center; text-wrap: balance; font-size: 25px; font-weight: 600; line-height: 1.25; background: var(--card); border-top: 1px solid var(--line); }
+.punch { position: absolute; inset: 0; z-index: 9; display: flex; align-items: center; justify-content: center; text-align: center; padding: 0 110px; background: var(--main); font: 900 88px/1.02 var(--display); letter-spacing: -0.03em; white-space: pre-line; }
+.big { font: 800 46px/1.1 var(--display); letter-spacing: -0.02em; }
+.label { font-size: 24px; color: var(--muted); font-weight: 600; }
+.card { background: var(--card); border: 2px solid var(--line); border-radius: 18px; padding: 24px 28px; }
+.tag { left: 64px; top: 44px; display: flex; gap: 16px; align-items: center; font: 800 30px var(--display); }
+.tag b { width: 48px; height: 48px; border-radius: 50%; background: var(--main); display: grid; place-items: center; }
+.bad { color: var(--bad); }
+.good { color: var(--main-ink); }
+svg { overflow: visible; }
+</style>
+</head>
+<body>
+<!-- An invented example: replace it. -->
+<div class="scene" data-from="a1" data-to="b1">
+  <div class="card big" style="left:120px;top:230px;width:380px;text-align:center" data-in="a1+0.2">Library</div>
+  <svg style="left:520px;top:210px" width="240" height="120" fill="none" stroke="#7a5200" stroke-width="7" data-in="a1+1"><path d="M0 60H225M202 36l26 24-26 24"/></svg>
+  <div class="card big" style="left:780px;top:230px;width:380px;text-align:center" data-in="a1+1.2">Tools</div>
+</div>
+<div class="scene" data-from="b1" data-to="b3-0.15">
+  <div class="tag" data-in="b1"><b>1</b>Late returns</div>
+  <div class="card" style="left:300px;top:170px;width:680px" data-in="b1+0.4"><div class="label">Drill, due Monday</div><div class="big">Lucía has it</div></div>
+  <div class="card big bad" style="left:300px;top:360px;width:680px" data-in="b2+0.6">Leo waits all week</div>
+</div>
+<div class="punch" data-from="b3-0.15" data-to="end">One day late.
+One free day less.</div>
+<div id="caption"></div>
+<script src="timing.js"></script>
+<script src="scenes.js"></script>
+</body>
+</html>

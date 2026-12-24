@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tool lending explained</title>
+<meta name="claude:search" content="An interactive explainer of one software change: a short narrated video, a simulator to click through, the tradeoffs, what was left out, the open decisions and a box to ask Claude questions. The example is an invented library that lends tools.">
+<style>
+/* Layout: one reading column; each idea is a simulator with its controls beside its result. */
+:root {
+  color-scheme: light;
+  --bg: #f5f6f8; --surface: #ffffff; --soft: #eaedf2; --ink: #151a24; --muted: #596273;
+  --line: #d5dae3; --strong: #7b8496; --main: #ffc53d; --on-main: #241a00; --main-ink: #7a5200;
+  --main-soft: #fff1cc; --danger: #b42318; --danger-soft: #fde7e5;
+  --display: "Segoe UI", system-ui, sans-serif; --body: "Segoe UI", system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #10131a; --surface: #191e28; --soft: #232a37; --ink: #eef1f6; --muted: #a4adbd;
+    --line: #2d3544; --strong: #758097; --main: #ffc53d; --on-main: #241a00; --main-ink: #ffd674;
+    --main-soft: #40320c; --danger: #ff9b90; --danger-soft: #45201c;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #10131a; --surface: #191e28; --soft: #232a37; --ink: #eef1f6; --muted: #a4adbd;
+  --line: #2d3544; --strong: #758097; --main: #ffc53d; --on-main: #241a00; --main-ink: #ffd674;
+  --main-soft: #40320c; --danger: #ff9b90; --danger-soft: #45201c;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 400 17px/1.55 var(--body); }
+.wrap { max-width: 920px; margin: 0 auto; padding: 48px 20px 80px; display: grid; gap: 56px; }
+.wrap > * { min-width: 0; }
+h1, h2, h3 { font-family: var(--display); margin: 0; text-wrap: balance; line-height: 1.1; }
+h1 { font-size: clamp(32px, 5.5vw, 48px); font-weight: 900; letter-spacing: -0.025em; }
+h2 { font-size: 28px; font-weight: 800; letter-spacing: -0.015em; }
+h3 { font-size: 18px; font-weight: 800; }
+p { margin: 0; max-width: 65ch; }
+.stack { display: grid; gap: 16px; }
+.stack > * { min-width: 0; }
+.muted { color: var(--muted); }
+.small { font-size: 15px; }
+video { width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; background: var(--soft); display: block; }
+.sim { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); }
+.sim > * { padding: 24px; display: grid; gap: 14px; align-content: start; min-width: 0; }
+.sim > :first-child { border-right: 1px solid var(--line); }
+@media (max-width: 680px) {
+  .sim { grid-template-columns: minmax(0, 1fr); }
+  .sim > :first-child { border-right: 0; border-bottom: 1px solid var(--line); }
+}
+fieldset { border: 0; padding: 0; margin: 0; display: grid; gap: 4px; }
+legend { font-weight: 700; padding: 0 0 6px; }
+label.opt { display: flex; gap: 10px; align-items: center; min-height: 44px; cursor: pointer; }
+label.opt input { width: 20px; height: 20px; accent-color: var(--main-ink); margin: 0; flex: none; }
+:focus-visible { outline: 3px solid var(--main-ink); outline-offset: 2px; }
+.rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rules li { display: flex; justify-content: space-between; gap: 12px; border: 1px solid var(--line); border-radius: 10px; padding: 10px 14px; }
+.rules li.skip { color: var(--muted); border-style: dashed; }
+.rules li.hit { border: 2px solid var(--main-ink); background: var(--main-soft); font-weight: 700; }
+.result { font: 800 24px/1.2 var(--display); }
+.trade { display: grid; gap: 20px; }
+.trade > div { border-top: 1px solid var(--line); padding-top: 16px; display: grid; gap: 4px; }
+code { font-size: 14px; overflow-wrap: anywhere; }
+a { color: var(--main-ink); }
+button.main { font: 700 16px var(--body); background: var(--main); color: var(--on-main); border: 0; border-radius: 10px; min-height: 48px; padding: 0 22px; cursor: pointer; }
+button.main:disabled { opacity: 0.55; cursor: default; }
+.chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.chips button { font: 600 15px var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--strong); border-radius: 99px; min-height: 44px; padding: 6px 16px; cursor: pointer; text-align: left; }
+textarea { width: 100%; font: 400 17px/1.5 var(--body); color: var(--ink); background: var(--surface); border: 1px solid var(--strong); border-radius: 10px; padding: 12px; min-height: 84px; resize: vertical; }
+ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 65ch; }
+.log { display: grid; gap: 16px; }
+.log .q { font-weight: 700; }
+.log .a { white-space: pre-wrap; border-left: 3px solid var(--main); padding-left: 14px; max-width: 65ch; overflow-wrap: anywhere; }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <header class="stack">
+    <h1>Tool lending explained</h1>
+    <p>The library now lends tools, where before it lent only books. Watch the video, then try the idea below.</p>
+    <video controls playsinline preload="metadata" poster="poster.jpg" src="explainer.mp4" aria-label="A short narrated explainer with captions"></video>
+    <p class="muted small">1 min 20 s, with captions. The voice is computer-generated.</p>
+  </header>
+
+  <section class="stack" aria-labelledby="idea-1">
+    <h2 id="idea-1">1. One day late, one free day less</h2>
+    <p>Lucía is an invented member. Change what happened, and see what the library does.</p>
+    <div class="sim">
+      <div>
+        <fieldset>
+          <legend>Lucía returned the drill…</legend>
+          <label class="opt"><input type="radio" name="late" id="late-0" value="0" checked>on time</label>
+          <label class="opt"><input type="radio" name="late" id="late-3" value="3">3 days late</label>
+        </fieldset>
+        <fieldset>
+          <legend>And…</legend>
+          <label class="opt"><input type="checkbox" id="told">she told the library before</label>
+        </fieldset>
+      </div>
+      <div aria-live="polite">
+        <ol class="rules" id="rules"></ol>
+        <div><div class="small muted">Her next loan lasts</div><div class="result" id="result"></div></div>
+      </div>
+    </div>
+    <p class="small muted">See <code>src/loans/length.ts</code>.</p>
+  </section>
+
+  <section class="stack" aria-labelledby="cost">
+    <h2 id="cost">What we gave up</h2>
+    <div class="trade">
+      <div><h3>A forgotten note costs a day</h3><p>The rule looks only at what the member told us. A fine would need payments, and that costs more than it brings.</p></div>
+    </div>
+  </section>
+
+  <section class="stack" aria-labelledby="left-out">
+    <h2 id="left-out">What was left out</h2>
+    <div class="trade">
+      <div><h3>Coming later</h3><ul><li>Reservations, in the next change.</li></ul></div>
+      <div><h3>Decided against</h3><ul><li>Fines. They need payments.</li></ul></div>
+      <div><h3>Known gaps</h3><ul><li>A tool returned to another branch counts as late until the next morning.</li></ul></div>
+      <div><h3>Not checked</h3><ul><li>The reminder ran only in the automated tests, never with a real email.</li></ul></div>
+    </div>
+  </section>
+
+  <section class="stack" aria-labelledby="decide">
+    <h2 id="decide">Decisions for you</h2>
+    <div class="trade">
+      <div><h3>Should a holiday count as a late day?</h3><p>Today it counts. <strong>Recommendation: don’t count it.</strong></p></div>
+    </div>
+  </section>
+
+  <section class="stack" aria-labelledby="ask-title">
+    <h2 id="ask-title">Ask about it</h2>
+    <p id="ask-intro">Claude answers from this page and the change’s design notes. It can’t read the code from here; for that, ask in the coding thread.</p>
+    <div class="log" id="log" aria-live="polite"></div>
+    <form id="ask" class="stack" hidden>
+      <div class="chips" id="chips"></div>
+      <label for="q"><strong>Your question</strong></label>
+      <textarea id="q" maxlength="1000"></textarea>
+      <div><button class="main" id="send" type="submit">Ask Claude</button></div>
+    </form>
+  </section>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const e = Object.assign(document.createElement(tag), props); e.append(...kids); return e; };
+
+// The simulator: the first rule that matches decides.
+function draw() {
+  const late = Number(document.querySelector('[name=late]:checked').value), told = $('told').checked;
+  const rules = [['Was it on time?', late === 0, 7], ['Did she tell us before?', told, 7], ['Otherwise, a day less per late day', true, 7 - late]];
+  const hit = rules.findIndex((r) => r[1]);
+  $('rules').replaceChildren(...rules.map((r, i) => el('li', { className: i === hit ? 'hit' : i > hit ? 'skip' : '' }, el('span', { textContent: r[0] }), el('span', { textContent: i === hit ? 'yes, stop' : i < hit ? 'no' : 'skipped' }))));
+  $('result').textContent = `${rules[hit][2]} days`;
+}
+document.querySelectorAll('[name=late], #told').forEach((e) => e.addEventListener('change', draw));
+
+// Ask Claude
+const NOTES = `You explain one finished software change to its owner, who reads fast and wants plain words. Answer in at most 120 words, plain text, no Markdown. Say so when the notes below don't cover something, and suggest asking in the coding thread. Never invent code details.
+THE CHANGE: (what it does, the decisions and the alternatives that lost)
+LEFT OUT: (coming later, decided against, known gaps, not checked)
+OPEN DECISIONS: (each with the recommendation)`;
+const SUGGEST = ['What could go wrong with this rule?', 'Why are there no fines?', 'What would reservations change?'];
+let chat = [], sample = null, busy = false;
+function drawLog() { $('log').replaceChildren(...chat.map((m) => el('div', { className: m.role === 'user' ? 'q' : 'a', textContent: m.content }))); }
+async function ask(q) {
+  if (!q || busy || !sample) return;
+  busy = true; $('send').disabled = true; $('q').value = '';
+  const past = chat.slice(-8); chat.push({ role: 'user', content: q }); drawLog();
+  const a = el('div', { className: 'a', textContent: 'Thinking…' }); $('log').append(a);
+  try {
+    const history = past.map((m) => `${m.role === 'user' ? 'Owner' : 'You'}: ${m.content}`).join('\n');
+    const r = await sample(`${NOTES}\n\nEARLIER IN THIS CHAT:\n${history || '(nothing)'}\n\nQUESTION: ${q}`, { onText: ({ text }) => { a.textContent = text; }, cache: false });
+    chat.push({ role: 'assistant', content: r.text }); drawLog();
+  } catch (e) {
+    chat.pop(); $('q').value = q;
+    a.textContent = e?.code === 'rate_limited' ? 'Too many questions for now. Wait a minute and try again.' : 'Claude couldn’t answer. Your question is still in the box; try again.';
+  }
+  busy = false; $('send').disabled = false;
+}
+$('chips').append(...SUGGEST.map((s) => el('button', { type: 'button', textContent: s, onclick: () => ask(s) })));
+$('ask').addEventListener('submit', (e) => { e.preventDefault(); ask($('q').value.trim()); });
+
+
+// Keeps what the person did when a new version of the page loads.
+function start(d = {}) {
+  if (d.late && $(d.late)) $(d.late).checked = true;
+  $('told').checked = !!d.told;
+  if (Array.isArray(d.chat)) chat = d.chat;
+  $('q').value = d.q || '';
+  draw(); drawLog();
+}
+start();
+const hot = window.claude?.hot;
+hot?.snapshot(() => ({ late: document.querySelector('[name=late]:checked').id, told: $('told').checked, chat: chat.filter((m, i) => m.role === 'assistant' || chat[i + 1]), q: $('q').value }));
+hot?.ready?.((d) => { if (d && d.late) start(d); });
+(async () => {
+  sample = window.claude?.use ? await window.claude.use('sample') : null;
+  if (sample) $('ask').hidden = false;
+  else $('ask-intro').textContent = 'Questions can’t be answered in this view. Ask in the coding thread, where Claude can also read the code.';
+})();
+</script>
+</body>
+</html>
