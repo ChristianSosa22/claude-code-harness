@@ -27,8 +27,7 @@ describe('blockers', () => {
     ['a required check that was skipped', { statusCheckRollup: [check({ conclusion: 'SKIPPED' })] }, /has not passed/],
     ['a check that still runs', { statusCheckRollup: [check(), { name: 'e2e', status: 'IN_PROGRESS', conclusion: '' }] }, /"e2e" is IN_PROGRESS/],
     ['a body with no review result', { body: 'gate=PASS' }, /review=PASS/],
-    ['a template that nobody filled', { body: '<!-- write gate=PASS
-and review=PASS -->' }, /no "review=PASS"/],
+    ['a template that nobody filled', { body: '<!-- write gate=PASS, and review=PASS -->' }, /no "review=PASS"/],
     ['a file list that is not complete', { changedFiles: 2 }, /1 of 2 files/],
   ]) it(`blocks ${name}`, () => assert.match(found(over).join('\n'), text));
   it('leaves the rules, the workflows and the reserved paths to the owner, also after a rename', () => {
