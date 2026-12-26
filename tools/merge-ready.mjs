@@ -47,9 +47,11 @@ export function blockers(pr, files, config, defaultBranch) {
   for (const c of checks) {
     if (!['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(checkResult(c))) found.push(`the check "${checkName(c)}" is ${checkResult(c) || 'pending'}`);
   }
+  // A PR template explains the evidence lines in a comment, and that text is not evidence.
+  const body = (pr.body ?? '').replace(/<!--[\s\S]*?(-->|$)/g, '');
   for (const line of config.evidence) {
     const options = Array.isArray(line) ? line : [line];
-    if (!options.some((o) => (pr.body ?? '').includes(o))) found.push(`the PR body has no ${options.map((o) => `"${o}"`).join(' or ')}`);
+    if (!options.some((o) => body.includes(o))) found.push(`the PR body has no ${options.map((o) => `"${o}"`).join(' or ')}`);
   }
 
   if (files.length !== pr.changedFiles) found.push(`GitHub listed ${files.length} of ${pr.changedFiles} files, so the paths cannot be checked`);
