@@ -1,12 +1,23 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, it } from 'node:test';
+import { after, describe, it } from 'node:test';
 import {
+  acquireLock,
+  carriedPaths,
+  carryFiles,
   classifyIssues,
   gitCommand,
+  groupDiff,
+  isStaleLock,
   keepAwake,
+  makeSnapshot,
   parseAddedLines,
   parseArgs,
+  removeDeadSnapshots,
+  removeSnapshot,
   renderReport,
   resolvePlatform,
   scanCommand,
@@ -111,7 +122,13 @@ describe('renderReport', () => {
 
 describe('parseArgs', () => {
   it('accepts a project key and a version with the change name and the group number', () => {
-    assert.deepEqual(parseArgs(['example-app', '--version', 'audit-sonar-g2']), { projectKey: 'example-app', version: 'audit-sonar-g2' });
+    assert.deepEqual(parseArgs(['example-app', '--version', 'audit-sonar-g2']), { projectKey: 'example-app', version: 'audit-sonar-g2', base: 'HEAD' });
+  });
+
+  it('takes the commit before the group, and rejects an option in its place', () => {
+    assert.equal(parseArgs(['example-app', '--version', 'audit-g2', '--base', 'abc123']).base, 'abc123');
+    assert.throws(() => parseArgs(['example-app', '--version', 'audit-g2', '--base']), /Usage/);
+    assert.throws(() => parseArgs(['example-app', '--base', '--version', 'audit-g2']), /Usage/);
   });
 
   it('rejects a missing project key or a version without a group number', () => {
@@ -196,5 +213,106 @@ describe('gitCommand', () => {
     assert.equal(gitCommand('linux'), '/usr/bin/git');
     assert.equal(gitCommand('darwin'), '/usr/bin/git');
     assert.equal(gitCommand('win32'), 'git.exe');
+  });
+});
+
+describe('carriedPaths', () => {
+  const config = (project) => JSON.stringify({ defaults: { coverage_report: '' }, projects: { demo: project } });
+
+  it('takes the coverage report and the generated files of the project', () => {
+    assert.deepEqual(carriedPaths(config({ coverage_report: 'coverage/lcov.info', generated: ['app/.types'] }), 'demo'), ['coverage/lcov.info', 'app/.types']);
+    assert.deepEqual(carriedPaths(config({}), 'demo'), []);
+  });
+
+  it('rejects a path outside the repository', () => {
+    assert.throws(() => carriedPaths(config({ generated: ['../secrets'] }), 'demo'), /outside the repository/);
+  });
+});
+
+describe('the lock', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sonar-lock-'));
+  after(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('is stale when its process is dead, when it is old, or when it has no pid', () => {
+    assert.equal(isStaleLock('10 1000', 2000, () => true), false);
+    assert.equal(isStaleLock('10 1000', 2000, () => false), true);
+    assert.equal(isStaleLock('10 1000', 1000 + 121 * 60_000, () => true), true);
+    assert.equal(isStaleLock('text', 2000, () => true), true);
+  });
+
+  it('makes a second scan wait until the first one releases it', async () => {
+    const file = join(dir, 'a.lock');
+    const release = await acquireLock(file);
+    const order = [];
+    const second = acquireLock(file, { poll: 5 }).then((r) => { order.push('second'); return r; });
+    await new Promise((done) => setTimeout(done, 40));
+    order.push('first ends');
+    release();
+    (await second)();
+    assert.deepEqual(order, ['first ends', 'second']);
+    assert.equal(existsSync(file), false);
+  });
+
+  it('takes over the lock of a dead process', async () => {
+    const file = join(dir, 'b.lock');
+    writeFileSync(file, `999999999 ${Date.now()}`);
+    (await acquireLock(file, { wait: 0 }))();
+  });
+
+  it('fails when the wait is over, and leaves the lock of the other scan', async () => {
+    const file = join(dir, 'c.lock');
+    const release = await acquireLock(file);
+    await assert.rejects(acquireLock(file, { wait: 10, poll: 5 }), /did not run/);
+    assert.equal(existsSync(file), true);
+    release();
+  });
+});
+
+describe('the snapshot', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'sonar-snap-'));
+  after(() => rmSync(dir, { recursive: true, force: true }));
+  const repo = join(dir, 'repo');
+  const root = join(dir, 'snapshots');
+  mkdirSync(repo);
+  const git = (...args) => execFileSync(gitCommand(process.platform), ['-C', repo, '-c', 'user.name=t', '-c', 'user.email=t@localhost', ...args], { encoding: 'utf8' }).trim();
+  const write = (name, text) => writeFileSync(join(repo, name), text);
+  git('init', '-q');
+  write('a.ts', 'one\n');
+  write('.gitignore', 'lcov.info\n');
+  git('add', '-A');
+  git('commit', '-qm', 'base');
+  const before = git('rev-parse', 'HEAD');
+  write('a.ts', 'one\ntwo\n');
+  git('commit', '-qam', 'group');
+  write('b.ts', 'staged\n');
+  write('lcov.info', 'report\n');
+  git('add', '-A');
+  const tree = git('write-tree');
+
+  it('keeps the staged content while the worktree changes, and carries the ignored files', () => {
+    const snapshot = makeSnapshot(repo, tree, root);
+    write('b.ts', 'edited later\n');
+    carryFiles(repo, snapshot, ['lcov.info']);
+    assert.equal(readFileSync(join(snapshot, 'b.ts'), 'utf8').trim(), 'staged');
+    assert.equal(readFileSync(join(snapshot, 'lcov.info'), 'utf8').trim(), 'report');
+    removeSnapshot(snapshot);
+    assert.equal(existsSync(snapshot), false);
+    assert.equal(git('worktree', 'list', '--porcelain').match(/^worktree /gm).length, 1);
+  });
+
+  it('removes the copy of a killed scan and keeps the copy of a live one', () => {
+    const snapshot = makeSnapshot(repo, tree, root);
+    removeDeadSnapshots(root, () => true);
+    assert.equal(existsSync(snapshot), true);
+    removeDeadSnapshots(root, () => false);
+    assert.equal(existsSync(snapshot), false);
+  });
+
+  it('gates only the staged lines by default, and also the commits of the group with a base', () => {
+    assert.deepEqual(groupDiff(repo, 'HEAD', tree).files, ['b.ts']);
+    const group = groupDiff(repo, before, tree);
+    assert.deepEqual(group.files, ['a.ts', 'b.ts']);
+    assert.deepEqual(group.diff.added.get('a.ts'), [{ start: 2, end: 2 }]);
+    assert.deepEqual([...group.diff.newFiles], ['b.ts']);
   });
 });

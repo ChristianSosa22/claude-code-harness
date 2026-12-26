@@ -40,12 +40,13 @@ finished diff of that PR, before the PR leaves draft.
 Delete this section if the project does not use the local SonarQube kit of the harness.
 
 - Before the review of each PR, run `git add -A` and then
-  `sonar-group <project-key> --version <change>-g<N>`, in the background with a limit of 30 minutes.
-  Continue with other work while it runs.
+  `sonar-group <project-key> --version <change>-g<N>`, in the background with a limit of 90 minutes.
+  It scans a frozen copy of the index, so continue with other work when it says `Frozen copy ready`.
+  If the group is already committed, add `--base <commit-before-the-group>`.
 - `gate=FAIL` (exit 1): correct each `new` issue and run it again. Do not change rules or exclusions and do not add
   `NOSONAR` without my approval.
-- Exit 2: the gate did not run. It is not a pass. If another worktree scans, wait and run it again. If the server is
-  down, run `"$SONAR_HUB/up.sh"`. If it still does not run, stop and ask.
+- Exit 2: the gate did not run. It is not a pass. If the server is down, run
+  `"$SONAR_HUB/up.sh"`. If it still does not run, stop and ask.
 - Put the `new=`, `previous=`, and `gate=` lines in the PR. The gate runs only on the local machine, never in CI.
 
 ## Rules for the reviewer
@@ -88,12 +89,13 @@ targets: `docs/harness-metrics.md`.
 
 ## When to continue and when to stop
 
-When a step does not need my answer, continue until the change is done. Do not stop to report
+The global rule "Two stops per change" applies: I approve the plan, and I do one final check. When a
+step does not need my answer, continue until the change is done. Do not stop to report
 progress, to offer a choice that the spec already makes, or because the work is long. Put the
 short updates of the global rules in the same message as the next action, and update `tasks.md` of
 the change when you close each item.
 
-Stop and ask only when you cannot continue without me, or before:
+Besides the actions that always wait for me in the global rule, stop and ask before:
 
 - any action against a live environment: deploy, `terraform plan` or `apply`, manual runs,
   contract tests, reads of real data;

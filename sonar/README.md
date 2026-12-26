@@ -106,7 +106,9 @@ sonar/issues.sh example-app /tmp/files.txt
   SonarQube adds to each new gate.
 - `defaults` and `projects`: the paths of the analysis and the issue exclusions. Each project gets the defaults merged
   with its entry. A project can change a field or add `extra_issue_exclusions`. An empty value skips that scanner
-  property. `coverage_report` sets an LCOV report path.
+  property. `coverage_report` sets an LCOV report path. `generated` lists the files and folders that git ignores and the
+  analysis needs, for example generated types: `"generated": ["app/.types"]`. `sonar-group` copies both into its
+  snapshot.
 - `new_code_period`: `PREVIOUS_VERSION` by default. See "Pin the baseline of a worktree project".
 
 ### Change a rule
@@ -155,7 +157,10 @@ ssh -N -L 9000:127.0.0.1:9000 <user>@<host>
 
 - The quality gate measures new code with `git blame`. The scanner cannot blame a file with uncommitted changes. The
   server gives those lines the date of the analysis, so they count as new code.
-- One analysis at a time: `scan.sh` refuses to start when another `sonar-scanner` container runs.
+- One analysis at a time: `scan.sh` refuses to start when another `sonar-scanner` container runs. `SONAR_SCAN_WAIT` gives
+  the seconds to wait for it first (default 0). `sonar-group` queues by itself.
+- `sonar-group` scans a temporary worktree. `SONAR_NODE_MODULES_FROM` names the folder whose `node_modules` go into it
+  read-only, so that the rules that need types still see the packages.
 - On macOS, the scanner reaches the server through `host.docker.internal`, because Docker Desktop has no host network.
 - On macOS, `scan.sh` runs under `caffeinate -i`, so an idle sleep does not stop the scan. A closed lid still stops it.
 - On Windows, the scanner reaches the server through `host.docker.internal`, and the scripts pass Windows paths

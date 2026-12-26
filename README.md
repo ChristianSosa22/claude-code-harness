@@ -12,7 +12,7 @@ every project.
 flowchart LR
   subgraph repo["Harness repository"]
     user["user/<br/>rules, agents, skills, guard hook, output style"]
-    tools["tools/<br/>sonar-group"]
+    tools["tools/<br/>sonar-group, merge-ready, thread-watch"]
     tpl["project-template/<br/>CLAUDE.md, OpenSpec config, metrics"]
   end
 
@@ -56,7 +56,7 @@ server for the optional gate.
 
 | Path | What it is | Where Claude Code reads it |
 |---|---|---|
-| `user/CLAUDE.md` | Global rules: comments, second opinion, how much to check, findings of other agents, updates, explainer, session links. Each rule says when it applies and why | `~/.claude/CLAUDE.md` |
+| `user/CLAUDE.md` | Global rules: comments, two stops per change, second opinion, how much to check, work while a check runs, findings of other agents, updates, explainer, session links. Each rule says when it applies and why | `~/.claude/CLAUDE.md` |
 | `user/rules/lessons.md` | Lessons that apply to every project | `~/.claude/rules/` (Claude Code loads this folder by itself) |
 | `user/agents/wiseman.md` | Independent second opinion when a mistake is expensive or confidence is low | `~/.claude/agents/` |
 | `user/agents/reviewer.md` | Reviewer of each finished PR against the spec | `~/.claude/agents/` |
@@ -66,11 +66,14 @@ server for the optional gate.
 | `user/hooks/test_guard_bash.py` | Tests of the guard | none |
 | `user/output-styles/asd-ste100.md` | Simplified Technical English output style | `~/.claude/output-styles/` |
 | `tools/sonar-group.mjs` | Optional SonarQube gate of a `tasks.md` group: blocks only the issues on the lines that the staged diff adds | `~/.local/bin/sonar-group` |
+| `tools/merge-ready.mjs` | Merges a PR when every condition of the repository holds, and refuses otherwise | `~/.local/bin/merge-ready` |
+| `tools/thread-watch.mjs` | Restarts T3 Code threads that stopped by themselves (usage limit, dead job, error) | `~/.local/bin/thread-watch` |
 | `sonar/` | Optional local SonarQube kit: the server, the scan script that `sonar-group` calls, and an example config | `SONAR_HUB` |
 | `project-template/` | `CLAUDE.md`, `openspec/config.yaml`, and the harness metrics for a new repository | copied by `new-project.sh` |
 | `docs/scenarios.md` | Known problems of an install, with the check and the solution of each one | none |
 | `experiments/harness-v2.md` | One session per `tasks.md` group. Under test, not in the template. | none |
 | `experiments/harness-v3.md` | Harness v3: fewer fixed rules and one review per finished PR, with the baseline metrics from before | none |
+| `experiments/two-stops.md` | Two stops per change, automatic restarts, and checks in the background, with the baseline times | none |
 
 All files are in English. The harness metrics also read the Spanish words of an earlier version of
 the template, so the history of projects that started with it still counts.
@@ -193,7 +196,8 @@ back up.
 
 `sonar-group` runs the scan of a local SonarQube server on the current worktree, then reads the issues
 of the staged files. An issue is `new` when one of its locations touches a line that the staged diff
-adds; a new file counts in full. Only `new` issues block (`gate=FAIL`, exit 1). The issues that were
+adds; a new file counts in full. The scan reads a frozen copy of the index in a temporary worktree, so the session can
+edit the files as soon as the tool prints `Frozen copy ready`. A second scan waits up to 45 minutes for its turn. Only `new` issues block (`gate=FAIL`, exit 1). The issues that were
 already there are `previous` and do not block. The scan and the read run in one command, so the
 analysis of another worktree cannot get between them. On macOS, `sonar-group` runs `caffeinate` until
 it ends: on battery the Mac sleeps after one idle minute, and a sleep stops the scan.
@@ -201,6 +205,7 @@ it ends: on battery the Mac sleeps after one idle minute, and a sleep stops the 
 ```bash
 git add -A
 sonar-group <project-key> --version <change>-g<N>
+sonar-group <project-key> --version <change>-g<N> --base <commit>   # also gates the commits after <commit>
 ```
 
 The `sonar/` folder is a ready hub: set `SONAR_HUB` to it and follow `sonar/README.md` to start the
@@ -212,6 +217,7 @@ contract:
 - It waits until the server has processed the analysis, then exits 0. On an error, it exits with a
   value that is not 0.
 - It refuses to start when another scan runs, so two worktrees cannot mix their analyses.
+- `SONAR_NODE_MODULES_FROM` names the worktree that has the `node_modules`; the copy that it scans has none.
 
 The project key must exist on the server, with the quality profile and the exceptions of that project.
 
@@ -229,6 +235,63 @@ environment wins over `.env.local`.
 in `.env.local`.
 
 Run the tests with `node --test tools/*.test.mjs`.
+
+## Merge without the owner (optional)
+
+`merge-ready <pr>` merges a pull request only when all of this is true:
+
+- It is open, not a draft, not from a fork, and its base is the default branch. A stacked PR waits for the one below it.
+- GitHub can merge it, no person requested changes, each required check passed, and no other check failed or still runs.
+- Its body has each evidence line of the config.
+- It touches no path that belongs to the owner. `.claude/`, `.github/`, and the root `CLAUDE.md` always do.
+
+It merges the exact commit that it checked. A repository opts in with `.claude/agent-merge.json`, and the tool reads that
+file from the default branch, so a branch cannot opt itself in:
+
+```json
+{
+  "requiredChecks": ["check"],
+  "evidence": [["gate=PASS", "gate=not needed"], "review=PASS"],
+  "ownerPaths": ["infra/"],
+  "method": "merge"
+}
+```
+
+An evidence entry that is a list accepts any of its texts. A path that ends in `/` is a folder. `--dry-run` shows the
+result and merges nothing.
+
+**CAUTION:** The guard still asks before a raw `gh pr merge`; `merge-ready` is the path that the owner opens with the
+config file. The evidence lines are what the agent writes, so they show that a step was recorded, not that it is true.
+The required checks come from GitHub. A person who has merge rights through `gh` gives them to the agent here.
+
+## Restart stopped threads (optional)
+
+`thread-watch` does one pass over the [T3 Code](https://t3.chat) threads of the projects in its config, through the `t3`
+command. It sends a fixed message to a thread that stopped by itself:
+
+| The thread | It wakes |
+|---|---|
+| hit the 5-hour usage limit | 2 minutes after the reset, once per stop |
+| ended its turn on a background job, and is silent for 45 minutes | with a request to check the job, at most 2 times a day |
+| ended with an error | at the next pass, at most 2 times a day (shared with the row above) |
+
+It never wakes a thread that a person interrupted, settled, or snoozed, one that waits for an answer, or a subagent. It
+also ignores each thread that stopped before its first run. It starts no more threads than `maxRunning` allows.
+
+1. Write `~/.config/thread-watch/config.json`: `{ "projects": ["<path-of-the-project>"], "maxRunning": 3 }`.
+2. Run `thread-watch --dry-run`.
+3. Run `thread-watch` every 5 minutes: with `cron` or `launchd`, or with the Task Scheduler on Windows (PowerShell):
+
+   ```powershell
+   $tool = "$HOME\claude-code-harness\tools\thread-watch.mjs"
+   $action = New-ScheduledTaskAction -Execute conhost.exe -Argument "--headless node.exe `"$tool`""
+   $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date) -RepetitionInterval (New-TimeSpan -Minutes 5)
+   $limits = New-ScheduledTaskSettingsSet -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+     -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 4)
+   Register-ScheduledTask -TaskName "Thread watch" -Action $action -Trigger $trigger -Settings $limits
+   ```
+
+An empty file `~/.config/thread-watch/off` stops it. `~/.config/thread-watch/watch.log` lists each wake.
 
 ## Start a new project
 
