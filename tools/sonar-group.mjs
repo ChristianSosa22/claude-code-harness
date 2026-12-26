@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import {
+  cpSync, existsSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSync, rmSync, writeFileSync,
+} from 'node:fs';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, isAbsolute, join, normalize } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const MEASURE_KEYS = ['ncloc', 'complexity', 'cognitive_complexity'];
@@ -12,7 +14,12 @@ const PREVIOUS_SHOWN = 20;
 // A fixed path keeps a writable PATH entry from replacing git.
 const UNIX_GIT = '/usr/bin/git';
 const CAFFEINATE = '/usr/bin/caffeinate';
-const USAGE = 'Usage: sonar-group <project-key> --version <change>-g<N>   (example: sonar-group example-app --version audit-g2)';
+const MINUTE = 60_000;
+const LOCK_WAIT = 45 * MINUTE;
+const LOCK_POLL = 5_000;
+// The system can give the pid of a dead scan to another process, so age also makes a lock stale.
+const LOCK_MAX_AGE = 120 * MINUTE;
+const USAGE = 'Usage: sonar-group <project-key> --version <change>-g<N> [--base <commit>]   (example: sonar-group example-app --version audit-g2)';
 
 function targetFile(header) {
   if (header === '+++ /dev/null') return null;
@@ -101,7 +108,79 @@ export function parseArgs(argv) {
   const version = at >= 0 ? argv[at + 1] : undefined;
   if (!projectKey || projectKey.startsWith('--') || !/^[A-Za-z0-9][\w.:-]*$/.test(projectKey)) throw new Error(USAGE);
   if (!version || !/^[a-z0-9][a-z0-9-]*-g\d+$/.test(version)) throw new Error(USAGE);
-  return { projectKey, version };
+  const baseAt = argv.indexOf('--base');
+  const base = baseAt >= 0 ? argv[baseAt + 1] : 'HEAD';
+  if (!base || base.startsWith('-')) throw new Error(USAGE);
+  return { projectKey, version, base };
+}
+
+// The files that git ignores and the analysis still needs: the coverage report and the generated types.
+export function carriedPaths(configText, projectKey) {
+  const config = JSON.parse(configText);
+  const project = { ...config.defaults, ...config.projects?.[projectKey] };
+  const paths = [...(project.coverage_report ?? '').split(','), ...(project.generated ?? [])].map((p) => p.trim()).filter(Boolean);
+  for (const p of paths) {
+    if (isAbsolute(p) || normalize(p).startsWith('..')) throw new Error(`The config of ${projectKey} names a path outside the repository: ${p}`);
+  }
+  return paths;
+}
+
+function isAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (error) {
+    return error.code === 'EPERM';
+  }
+}
+
+export function isStaleLock(text, now, alive = isAlive) {
+  const [pid, at] = text.split(' ').map(Number);
+  return !(pid > 0) || !(at > 0) || now - at > LOCK_MAX_AGE || !alive(pid);
+}
+
+function readLock(file) {
+  try {
+    return readFileSync(file, 'utf8');
+  } catch {
+    return null;
+  }
+}
+
+const sleep = (ms) => new Promise((done) => setTimeout(done, ms));
+
+// Holds the server for the scan and the read of its result, so the analysis of another worktree cannot land between them.
+export async function acquireLock(file, { wait = LOCK_WAIT, poll = LOCK_POLL, log = () => {} } = {}) {
+  const deadline = Date.now() + wait;
+  const mine = `${process.pid} ${Date.now()}`;
+  let told = false;
+  mkdirSync(dirname(file), { recursive: true });
+  for (;;) {
+    try {
+      writeFileSync(file, mine, { flag: 'wx' });
+      return () => {
+        if (readLock(file) === mine) rmSync(file, { force: true });
+      };
+    } catch (error) {
+      if (!['EEXIST', 'EPERM', 'EBUSY'].includes(error.code)) throw error;
+    }
+    // An empty read means that the owner is writing its pid now, so it is not stale.
+    const held = readLock(file);
+    if (held && isStaleLock(held, Date.now()) && readLock(file) === held) {
+      const dead = `${file}.${process.pid}.dead`;
+      try {
+        renameSync(file, dead);
+        rmSync(dead, { force: true });
+      } catch {
+        // Another waiter removed it first.
+      }
+      continue;
+    }
+    if (Date.now() >= deadline) throw new Error('Another scan still holds the server. The gate did not run.');
+    if (!told) log('Another scan runs; this one waits for its turn.\n');
+    told = true;
+    await sleep(poll);
+  }
 }
 
 function withoutTrailingSlashes(url) {
@@ -157,6 +236,57 @@ function git(repo, ...args) {
   return execFileSync(gitCommand(process.platform), ['-C', repo, ...args], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 }
 
+// The scan reads a frozen copy of the index, so the session can edit the worktree while the scan runs.
+export function makeSnapshot(repo, tree, root) {
+  mkdirSync(root, { recursive: true });
+  const path = join(realpathSync(root), `${process.pid}-${Date.now().toString(36)}`);
+  const identity = ['-c', 'user.name=sonar-group', '-c', 'user.email=sonar-group@localhost', '-c', 'commit.gpgSign=false'];
+  const commit = git(repo, ...identity, 'commit-tree', tree, '-p', 'HEAD', '-m', 'sonar-group snapshot').trim();
+  // A hook of the project (an install, a code generator) must not run in the copy.
+  git(repo, '-c', 'core.hooksPath=/dev/null', '-c', 'core.longpaths=true', 'worktree', 'add', '--quiet', '--detach', path, commit);
+  return path;
+}
+
+export function removeSnapshot(path) {
+  try {
+    const common = git(path, 'rev-parse', '--path-format=absolute', '--git-common-dir').trim();
+    execFileSync(gitCommand(process.platform), ['--git-dir', common, '-c', 'core.longpaths=true', 'worktree', 'remove', '--force', path], { stdio: 'ignore' });
+  } catch {
+    // The folder goes below; git prunes its record of a missing worktree by itself.
+  }
+  try {
+    rmSync(path, { recursive: true, force: true, maxRetries: 3 });
+  } catch (error) {
+    process.stderr.write(`Could not remove the snapshot ${path}: ${error.code}\n`);
+  }
+}
+
+// A killed scan cannot clean up after itself, so the next one does.
+export function removeDeadSnapshots(root, alive = isAlive) {
+  if (!existsSync(root)) return;
+  for (const name of readdirSync(root)) {
+    const pid = /^(\d+)-[a-z0-9]+$/.exec(name)?.[1];
+    if (pid && !alive(Number(pid))) removeSnapshot(join(root, name));
+  }
+}
+
+export function carryFiles(repo, snapshot, paths) {
+  for (const path of paths) {
+    if (existsSync(join(repo, path))) cpSync(join(repo, path), join(snapshot, path), { recursive: true });
+    else process.stderr.write(`NOTE: ${path} does not exist, so the analysis runs without it.\n`);
+  }
+}
+
+export function groupDiff(repo, base, tree) {
+  const from = git(repo, 'rev-parse', '--verify', '--end-of-options', `${base}^{commit}`).trim();
+  const diff = (...args) => git(repo, 'diff', ...args, from, tree);
+  const names = (filter) => diff('--name-only', `--diff-filter=${filter}`).split('\n').filter(Boolean);
+  return {
+    files: names('d'),
+    diff: { added: parseAddedLines(diff('-U0', '--no-color', '--no-ext-diff')), newFiles: new Set(names('A')) },
+  };
+}
+
 function sonarGet(client, path, params) {
   const url = `${client.hostUrl}/api/${path}?${new URLSearchParams(params)}`;
   const authorization = 'Basic ' + Buffer.from(client.token + ':').toString('base64');
@@ -193,7 +323,7 @@ async function fetchMeasures(client, projectKey, files) {
 }
 
 async function main() {
-  const { projectKey, version } = parseArgs(process.argv.slice(2));
+  const { projectKey, version, base } = parseArgs(process.argv.slice(2));
   const platform = resolvePlatform(process.env.SONAR_PLATFORM, process.platform);
   keepAwake(platform, process.pid);
   const repo = git(process.cwd(), 'rev-parse', '--show-toplevel').trim();
@@ -204,20 +334,34 @@ async function main() {
   const scanScript = join(settings.hub, 'scan.sh');
   if (!existsSync(scanScript)) throw new Error(`${scanScript} does not exist. Check SONAR_HUB.`);
 
-  const files = git(repo, 'diff', '--cached', '--name-only', '--diff-filter=d').split('\n').filter(Boolean);
+  const tree = git(repo, 'write-tree').trim();
+  const { files, diff } = groupDiff(repo, base, tree);
   if (files.length === 0) {
-    process.stderr.write('sonar-group sees no staged changes. Run git add -A first.\n');
+    process.stderr.write(base === 'HEAD'
+      ? 'sonar-group sees no staged changes. Run git add -A first, or name the commit before the group with --base.\n'
+      : `sonar-group sees no changes since ${base}.\n`);
     process.exit(2);
   }
-  const diff = {
-    added: parseAddedLines(git(repo, 'diff', '--cached', '-U0', '--no-color', '--no-ext-diff')),
-    newFiles: new Set(git(repo, 'diff', '--cached', '--name-only', '--diff-filter=A').split('\n').filter(Boolean)),
-  };
 
-  // The scan and the read run in one command: scan.sh refuses a second scanner and a scan takes minutes,
-  // so no other worktree's analysis can land between this analysis and the read below.
-  const [command, args] = scanCommand(platform, scanScript, [projectKey, repo, version]);
-  const scan = spawnSync(command, args, { stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8' });
+  const configFile = process.env.SONAR_CONFIG ?? join(settings.hub, 'config.json');
+  const carried = existsSync(configFile) ? carriedPaths(readFileSync(configFile, 'utf8'), projectKey) : [];
+  const cache = join(process.env.XDG_CACHE_HOME ?? join(homedir(), '.cache'), 'sonar-kit');
+  const snapshots = join(cache, 'snapshots');
+  removeDeadSnapshots(snapshots);
+  const snapshot = makeSnapshot(repo, tree, snapshots);
+  // process.exit skips a finally block, and it runs the exit handlers.
+  process.on('exit', () => removeSnapshot(snapshot));
+  carryFiles(repo, snapshot, carried);
+  process.stderr.write(`Frozen copy ready (${files.length} files in the group). You can edit the worktree now.\n`);
+
+  const release = await acquireLock(join(cache, 'scan.lock'), { log: (line) => process.stderr.write(line) });
+  process.on('exit', release);
+
+  const [command, args] = scanCommand(platform, scanScript, [projectKey, snapshot, version]);
+  const scan = spawnSync(command, args, {
+    stdio: ['ignore', 'pipe', 'inherit'], encoding: 'utf8',
+    env: { ...process.env, SONAR_NODE_MODULES_FROM: repo, SONAR_SCAN_WAIT: String(LOCK_WAIT / 1000) },
+  });
   const scanSummary = (scan.stdout ?? '').split('\n').filter((l) => /^(Analysis processed|ERROR)/.test(l));
   process.stdout.write(scanSummary.join('\n') + '\n');
   if (scan.status !== 0) {

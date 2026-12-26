@@ -59,12 +59,21 @@ check, and apply the solution only if the check confirms the cause. Report what 
 
 - **Check:** the first scan downloads images and analyzers. On Windows, bind mounts are slow. Examine the memory that
   other containers use.
-- **Solution:** run it in the background with a limit of 30 minutes. Do not start a second scan.
+- **Solution:** run it in the background with a limit of 90 minutes. A second scan waits for the first one.
 
 ### `Another sonar-scanner container is running`
 
-- **Cause:** another worktree scans. The gate did not run (exit 2); this is not a pass.
-- **Solution:** wait and run it again.
+- **Cause:** a scan that `scan.sh` started directly still runs, or a killed scan left its container at work.
+  `sonar-group` waits up to 45 minutes for its turn; then the gate did not run (exit 2), and this is not a pass.
+- **Check:** `docker ps --filter label=harness.sonar-scanner` shows the container and its age.
+- **Solution:** wait until it ends and run the gate again.
+
+### The gate finds fewer issues than before
+
+- **Check:** the output has a `NOTE` about a missing file. The scan reads a copy of the index, so files that git ignores
+  are missing unless the config names them.
+- **Solution:** add the generated types to `generated` in the project entry of `sonar/config.json`. Install the packages
+  in the worktree: the scan mounts its `node_modules`.
 
 ### `gate=PASS` proves nothing
 
@@ -97,3 +106,14 @@ check, and apply the solution only if the check confirms the cause. Report what 
 - **Check:** `gh auth status`. The active account can be one without access, and git can wait for a credential.
 - **Solution:** use the token of the correct account for one command (`GH_TOKEN="$(gh auth token --user <account>)"`),
   and a limit of time. Do not change the active account: other sessions can use it. Never print the token.
+
+## Restart stopped threads
+
+### `thread-watch` wakes nothing
+
+- **Check:** run `thread-watch --dry-run`, and read `~/.config/thread-watch/watch.log`. The file
+  `~/.config/thread-watch/off` stops the watch.
+- **Cause:** the watch leaves a thread alone when the person interrupted, settled, or snoozed it, when it waits for an
+  answer, when it is a subagent, or when it stopped before the first run of the watch. It also leaves a weekly limit,
+  because that notice has a date.
+- **Solution:** send the thread a message by hand.

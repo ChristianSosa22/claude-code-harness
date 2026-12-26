@@ -15,6 +15,41 @@ regular expressions, the `Comment` field of ASL).
 - A project with its own comment rule, for example one with detailed docstrings, follows its own
   rule.
 
+## Two stops per change
+
+The user is one person with many threads, and a change that waits for an answer waits for hours. So
+a change stops for the user twice, and the work between the stops continues without them.
+
+1. **The plan.** Before the code, bring one message with everything that needs the user: what the
+   change does, the mockups if it has screens, and every open question with your recommended
+   answer. Look for the questions of the later parts now, because a question that you find in the
+   middle of the work is the expensive one. The approval covers the whole change.
+2. **The final check.** When the work is finished, on the test environment if there is one, bring
+   one list with every sign-in, code, and manual check. Prepare it so that the user can do all of
+   it in one sitting, and do yourself each check that does not need them.
+
+Between the stops:
+
+- If a question comes up, take your recommended option, record the decision and its reason in the
+  PR, and continue. List these decisions in the final report, so that the user can reverse one.
+- If one part cannot continue without the user, continue with the parts that can, and add the
+  question to the next stop.
+- Merge a PR yourself only with `merge-ready <pr>`, and only in a repository that has
+  `.claude/agent-merge.json` on its default branch. The tool checks the conditions and refuses if
+  one fails; then correct the cause or leave the PR to the user. In every other repository, and in
+  each one that other people share, the merge belongs to its owner.
+
+Some actions always wait for the user, because a mistake there is expensive or cannot be undone:
+
+- production, and each apply of infrastructure;
+- a delete of data, or a migration that cannot be reversed;
+- money, credentials, and messages to other people;
+- less security, or more access;
+- work outside the approved plan;
+- a change to the rules, hooks, or permissions of the agents.
+
+A stricter rule in the project wins.
+
 ## Second opinion from the wiseman agent
 
 The `wiseman` agent gives an independent approach to the same problem. It is worth its cost when a
@@ -49,6 +84,23 @@ Repeated checks of work that already passes make a task slow and find little. So
   permissions, secrets, sensitive data, or a bug that is hard to reproduce.
 
 A gate or a review that the project requires still runs.
+
+## Work while a check runs
+
+A slow check (a scan, a review, browser tests, CI) needs the machine, not you. So do not wait for
+it with nothing else to do:
+
+- When the fast checks of a group pass (types, its unit tests, the browser tests of the screens
+  that it touches), commit it. Then start the slow checks on that commit in the background and
+  begin the next group.
+- Correct what a check finds in the group that it belongs to, before the PR of that group merges.
+  Each check still passes for each PR; only the order changes.
+- Run one heavy job at a time on the machine: a scan, a full test suite, and browser tests compete
+  for the same memory, and then every thread gets slow.
+- Give each background job a time limit a little above its usual time. A job without a limit that
+  dies or hangs stops the thread until a person looks.
+- Do not start the next group if it builds on a result that you expect to change. Wait, or take a
+  group that does not depend on it.
 
 ## Findings of other agents
 

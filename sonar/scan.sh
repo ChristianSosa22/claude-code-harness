@@ -53,9 +53,13 @@ case "${SONAR_SCANNER_NATIVE:-auto}:$(uname -m)" in
 esac
 
 # One scan at a time: two scanners on the same server overwrite each other.
-if [ -n "$(docker ps -q --filter "label=$label")$(docker ps -q --filter "ancestor=$official_image")" ]; then
-  fail "Another sonar-scanner container is running; wait for it to finish"
-fi
+# A killed caller can leave its container at work, so SONAR_SCAN_WAIT gives the seconds to wait for it.
+scan_waited=0
+while [ -n "$(docker ps -q --filter "label=$label")$(docker ps -q --filter "ancestor=$official_image")" ]; do
+  [ "$scan_waited" -lt "${SONAR_SCAN_WAIT:-0}" ] || fail "Another sonar-scanner container is running; wait for it to finish"
+  sleep 5
+  scan_waited=$((scan_waited + 5))
+done
 
 network_args=()
 user_args=(-u "$(id -u):$(id -g)")
@@ -124,6 +128,23 @@ elif [ -f "$repo_root/.git" ]; then
   scm_args=(-Dsonar.scm.exclusions.disabled=true)
 fi
 
+# A snapshot of the index has no node_modules, and without the types of the packages the type-aware rules find less. So
+# each package of the snapshot gets the node_modules of the worktree that SONAR_NODE_MODULES_FROM names, read-only.
+# Docker cannot make a mount point inside a read-only mount, so the empty folders come first.
+module_args=()
+if [ -n "${SONAR_NODE_MODULES_FROM:-}" ]; then
+  modules_from="$(cd "$SONAR_NODE_MODULES_FROM" && pwd)"
+  container_root=/usr/src
+  [ "${#base_dir_args[@]}" -eq 0 ] || container_root="$repo_root"
+  while IFS= read -r manifest; do
+    modules="$(dirname "$manifest")/node_modules"
+    modules="${modules#./}"
+    [ -d "$modules_from/$modules" ] || continue
+    mkdir -p "$repo_root/$modules"
+    module_args+=(-v "$(host_path "$modules_from/$modules"):$container_root/$modules:ro")
+  done < <(git -C "$repo_root" ls-files -- package.json '*/package.json' | tr -d '\r')
+fi
+
 # The memory has a cap and no swap: a type-aware scan without a cap grows past 4 GB and can push the host into swap.
 # The Node heap cap keeps the JS/TS analyzer inside the container limit. The scanner home is the mounted cache,
 # because the home of the image is open only to uid 1000.
@@ -131,7 +152,7 @@ MSYS_NO_PATHCONV=1 docker run --rm --label "$label" ${network_args[@]+"${network
   --memory "$scanner_memory" --memory-swap "$scanner_memory" \
   -e SONAR_TOKEN -e "SONAR_HOST_URL=$host_url" -e SONAR_USER_HOME=/tmp/.sonar \
   -v "$repo_mount" -v "$(host_path "$work_dir"):/tmp/.scannermeta" -v "$(host_path "$cache_dir"):/tmp/.sonar" \
-  ${git_args[@]+"${git_args[@]}"} \
+  ${git_args[@]+"${git_args[@]}"} ${module_args[@]+"${module_args[@]}"} \
   "$scanner_image" \
   "-Dsonar.projectKey=$project" "-Dsonar.projectName=$project" \
   "-Dsonar.projectVersion=$version" \

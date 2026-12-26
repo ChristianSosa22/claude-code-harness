@@ -8,6 +8,8 @@ the project `CLAUDE.md` wins over a rule here.
 - Before you rewrite an ADR, a design, or a spec, explain each point in the chat: what it is, what
   you would change, and why. Edit the file only after the answer. The owner signs these documents,
   and a silent rewrite is hard to review.
+- These explanations belong to the first stop of a change (the plan). After the approval, a
+  correction that the approved plan already implies needs no new question: make it and record it.
 - Before you ask for a decision, give one short explanation that stands alone: what the system
   does, what goes wrong (with an invented example), how often, the impact, the cause. Then give
   the options and your recommendation. Option labels with internal terms mean nothing without it.
@@ -47,7 +49,8 @@ These apply to a project with a user interface.
   shows internal configuration. Show a chart that fits each kind of result; a card with only text
   hides the shape of the data.
 - After a group that changes screens passes its tests and review, show screenshots of each new
-  screen and state in the reply. Wait for approval before the commit.
+  screen and state in the PR, and continue. The user approved the mockup in the plan and sees the
+  result in the final check. If a screen must differ from the approved mockup, say so in the PR.
 
 ## Tests
 
