@@ -36,6 +36,19 @@ After about 10 more features, compare the same measures. Expect less time for "w
 Quality must hold: compare reviewer `FAIL` on the first verdict, defects found after the merge, and decisions that the
 owner reversed in the final check. If reversed decisions grow, the plan stop asks too little.
 
+### Heavy jobs at the same time
+
+The first version of the rule allowed one heavy job at a time. A test on 2026-12-26, one run each on a machine with
+16 GB, shows that this is too strict for two test suites:
+
+| Job | Alone | Two at the same time | Lowest free memory with two |
+|---|---|---|---|
+| Type check | 17 s and 24 s | 25 s | 0.9 GB |
+| Test suite | 190 s and 210 s | 222 s | 0.2 GB |
+
+So two may run together, and three may not. The database tests were skipped, and a scan or browser tests next to a
+suite were not measured, so those still run alone.
+
 ### Limits
 
 - The baseline comes from the transcripts of one machine and one owner.

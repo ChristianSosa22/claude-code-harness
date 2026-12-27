@@ -36,7 +36,8 @@ Between the stops:
   question to the next stop.
 - Merge a PR yourself only with `merge-ready <pr>`, and only in a repository that has
   `.claude/agent-merge.json` on its default branch. The tool checks the conditions and refuses if
-  one fails; then correct the cause or leave the PR to the user. In every other repository, and in
+  one fails; then correct the cause or leave the PR to the user. It can wait up to 30 minutes for a
+  deploy of the default branch, so run it in the background with a limit of 35 minutes. In every other repository, and in
   each one that other people share, the merge belongs to its owner.
 
 Some actions always wait for the user, because a mistake there is expensive or cannot be undone:
@@ -95,8 +96,9 @@ it with nothing else to do:
   begin the next group.
 - Correct what a check finds in the group that it belongs to, before the PR of that group merges.
   Each check still passes for each PR; only the order changes.
-- Run one heavy job at a time on the machine: a scan, a full test suite, and browser tests compete
-  for the same memory, and then every thread gets slow.
+- Run at most two full test suites or type checks at the same time on the machine, and never three:
+  two take about the time of one, but they use almost all the memory. A scan and browser tests each
+  run alone.
 - Give each background job a time limit a little above its usual time. A job without a limit that
   dies or hangs stops the thread until a person looks.
 - Do not start the next group if it builds on a result that you expect to change. Wait, or take a
