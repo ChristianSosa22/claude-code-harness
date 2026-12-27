@@ -253,12 +253,21 @@ file from the default branch, so a branch cannot opt itself in:
   "requiredChecks": ["check"],
   "evidence": [["gate=PASS", "gate=not needed"], "review=PASS"],
   "ownerPaths": ["infra/"],
+  "waitFor": ["CI", "Deploy staging"],
   "method": "merge"
 }
 ```
 
+`waitFor` is optional. It names the workflows of the default branch that a merge must not interrupt, because two quick
+merges can cancel the CI and the deploy of the first one. The tool waits up to 30 minutes for them, then refuses. It
+ignores a run that is older than 2 hours, because GitHub can leave a run in the queue for ever. Do not name a workflow
+that waits for an approval. Two agents that check in the same few seconds can still merge together.
+
+GitHub computes again if a PR can merge each time the default branch changes. The tool waits up to 2 minutes for that
+answer. Every other condition that fails refuses at once.
+
 An evidence entry that is a list accepts any of its texts. A path that ends in `/` is a folder. `--dry-run` shows the
-result and merges nothing.
+result, never waits, and merges nothing.
 
 **CAUTION:** The guard still asks before a raw `gh pr merge`; `merge-ready` is the path that the owner opens with the
 config file. The evidence lines are what the agent writes, so they show that a step was recorded, not that it is true.
