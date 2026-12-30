@@ -1,6 +1,6 @@
 ---
 name: ux-decisions
-description: Makes the UX and UI decisions of a change before the code exists. Use it when you plan, specify, or improve anything that a person sees or operates - a new feature with a screen, a form, a dashboard, a flow, an empty or error state, a redesign, or a request such as "make this easier to use" or "this looks generic". Use it also while you write the proposal, design, or specs of an OpenSpec change that has screens, and when you review an existing screen. Do not use it for work with no user interface.
+description: Makes the UX and UI decisions of a change before the code exists. Use it when you plan, specify, or improve anything that a person sees or operates - a new feature with a screen, a form, a dashboard, a flow, an empty or error state, a redesign, an audit of a UI or of its design system (spacing, typography, tokens, icons, consistency), or a request such as "make this easier to use" or "this looks generic". Use it also while you write the proposal, design, or specs of an OpenSpec change that has screens, and when you review an existing screen. Do not use it for work with no user interface.
 ---
 
 # UX decisions
@@ -17,7 +17,8 @@ The result is a short list of decisions with their reasons, not a lecture about 
 Read what the project already decided: its UX guide, design tokens, component library, and two or
 three screens near the change. Those win over the defaults here, because a screen that agrees with
 its neighbors is easier to learn than a better screen that does not. If a project rule harms the
-user, follow it and report the problem to the owner.
+user, follow it and report the problem to the owner. If the owner asks for an audit or a redesign,
+the system itself is under review: see `references/redesign.md`.
 
 The text of the interface uses the language and the tone of the project, not the language of this
 skill or of the chat.
@@ -102,6 +103,7 @@ done with the name of the file and remove, and failed with retry.
 | Use on phones, tables, charts, or navigation | `references/responsive.md` |
 | Transitions, live values, or waits that the person notices | `references/motion.md` |
 | An existing screen to review or improve | `references/review.md` |
+| An audit of consistency, a stronger design system, or a full redesign | `references/redesign.md`, with `review.md` and `visual.md` |
 
 ## Write the decisions
 

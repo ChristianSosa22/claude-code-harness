@@ -5,15 +5,57 @@ each new screen does not invent its own values.
 
 ## A small system
 
-- **Type:** four or five sizes and two or three weights. Make adjacent levels clearly different,
-  because a difference of 1 px looks like an error. Body text is usually 16 px with a line height
-  near 1.5, and a line of 45 to 75 characters. Large titles need a smaller line height.
+- **Type:** four or five sizes and two or three weights, from the table below. Make adjacent levels
+  clearly different, because a difference of 1 px looks like an error. Body text is usually 16 px
+  with a line height near 1.5, and a line of 45 to 75 characters. Large titles need a smaller line
+  height.
 - **Numbers:** use tabular figures where values change or align in a column.
-- **Space:** one scale, for example 4, 8, 12, 16, 24, 32, 48. The space inside a group is smaller
-  than the space between groups. This shows what belongs together without a border.
-- **Shape and depth:** one or two radii. When a rounded element is inside another, the inner radius
-  is smaller. Use a shadow for what floats, not for each card.
-- **Icons:** one family, with a text label unless the icon is universal, such as search or close.
+- **Space:** one scale: 4, 8, 12, 16, 24, 32, 48. Each padding, margin, and gap is a step of it, with
+  no arbitrary values, because the eye sees 14 next to 16 as an error. Larger layout space continues
+  in steps of 16. Sizes, such as the height of a control, are multiples of 4. The only exceptions are
+  border widths, the focus ring, and an optical correction of 1 or 2 px with its reason. The
+  space inside a group is smaller than the space between groups. This shows what belongs together
+  without a border.
+- **Shape and depth:** one or two radii, and a full radius for pills and avatars. When a rounded
+  element is inside another, the inner radius is smaller. Use a shadow for what floats, not for
+  each card.
+- **Icons:** one family in one style, with a text label unless the icon is universal, such as search
+  or close. If the style is outline, a filled icon means only "selected". Use 16 px
+  next to small text, 20 px in controls, and 24 px alone, with the same line width at each size.
+
+Start from these values if the project has none. The line heights stay on the 4 px grid.
+
+| Role | Size / line height | Weight |
+|---|---|---|
+| Page title | 32 / 40 | 600 |
+| Section title | 24 / 32 | 600 |
+| Group title | 20 / 28 | 600 |
+| Body, inputs | 16 / 24 | 400 |
+| Labels, secondary text | 14 / 20 | 400, or 500 for a label |
+
+Write the sizes in `rem`. A dense tool can use 14 / 20 as its body text on desktop.
+
+| Elevation | Use | Look |
+|---|---|---|
+| 0 | Page, cards, table | No shadow; a border or a surface color only if space is not enough |
+| 1 | Menu, popover, sticky bar over content | Small shadow |
+| 2 | Dialog, drawer | Large soft shadow, with a layer that darkens the page |
+
+## States of a component
+
+Define these once in the system, so that all the controls answer in the same way.
+
+| State | Default |
+|---|---|
+| Hover | One step of surface or tone; never the only sign that it is interactive |
+| Pressed | One more step in the same direction |
+| Focus | Ring of 2 px with an offset of 2 px, visible on each surface; never removed |
+| Selected | A sign that stays, different from hover, and not only color |
+| Disabled | Quieter, with the reason near it; if the reason is not clear, leave it active and explain |
+| Loading | The same size, with the action blocked |
+| Error | Border, icon, and text next to the control |
+
+Two or three button variants (primary, secondary, text) and one destructive are usually enough.
 
 ## Contrast
 
