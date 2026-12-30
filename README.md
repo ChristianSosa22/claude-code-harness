@@ -60,7 +60,7 @@ server for the optional gate.
 | `user/rules/lessons.md` | Lessons that apply to every project | `~/.claude/rules/` (Claude Code loads this folder by itself) |
 | `user/agents/wiseman.md` | Independent second opinion when a mistake is expensive or confidence is low | `~/.claude/agents/` |
 | `user/agents/reviewer.md` | Reviewer of each finished PR against the spec | `~/.claude/agents/` |
-| `user/skills/ux-decisions/` | Makes the UX and UI decisions of a change during the plan: hierarchy, primary action, states, color, responsive, motion | `~/.claude/skills/` |
+| `user/skills/ux-decisions/` | Makes the UX and UI decisions of a change during the plan: hierarchy, primary action, states, color, responsive, motion. Also audits and redesigns an existing UI and its design system | `~/.claude/skills/` |
 | `user/skills/explain-change/` | Explains finished work: a private interactive page with a short narrated video, the tradeoffs, what was left out, and the open decisions | `~/.claude/skills/` |
 | `user/hooks/guard_bash.py` | `PreToolUse` guard: denies irreversible commands, asks on rare ones | `~/.claude/hooks/` |
 | `user/hooks/test_guard_bash.py` | Tests of the guard | none |
